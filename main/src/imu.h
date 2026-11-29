@@ -22,12 +22,30 @@ enum MPU6050Status {
 /*
  * Configure the MPU6050 (+/-250 deg/s, +/-2 g, 100 Hz) and calibrate the gyro.
  * The board must be still. Takes ~4.5 s. Stops at the first failing step and
- * returns its status; with DEBUGGING_VERBOSE on, a failure is also printed over UART.
+ * returns its status. Always prints one "imu_init: ..." line with the result.
  * Needs UART_init() and timer_init() done first.
  */
 MPU6050Status imu_init();
 
-bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, 
+/*
+ * Where the IMU sits relative to the craft's center of mass, along the
+ * forward (X) axis. Negative = behind. The gyro (and so yaw) doesn't care,
+ * but while the craft rotates the accelerometer there picks up extra terms
+ * that imu_read() removes, so ax/ay are the center of mass's acceleration:
+ *   ax_imu = ax_cm - x * w^2      (centripetal, toward the center of mass)
+ *   ay_imu = ay_cm + x * alpha    (tangential, from the change in yaw rate)
+ * with w the yaw rate in rad/s and alpha its rate of change in rad/s^2.
+ * Roll and pitch are computed from the corrected values. Rotation about X
+ * and Y is ignored (small on a hovercraft).
+ */
+#define IMU_OFFSET_X_M  (-0.07f)
+
+/*
+ * Non-blocking: returns false (outputs unchanged) if no new sample yet.
+ * Adds the gyro Z rotation since the last sample to *p_yaw_deg.
+ * ax/ay/az in g, center-of-mass corrected (see IMU_OFFSET_X_M).
+ */
+bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg,
                 float* p_ax, float* p_ay, float* p_az, float* p_dt);
 
 #endif

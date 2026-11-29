@@ -402,6 +402,8 @@ bool mpu6050_accel_tilt(const MPU6050Sample *sample, float *roll_deg, float *pit
 } // Private names cannot collide with the project's supplied TWI functions.
 
 static uint32_t last_imu_ms = 0;
+static float last_w = 0;          // previous yaw rate (rad/s), for alpha
+static bool have_last_w = false;
 
 MPU6050Status imu_init(){
     MPU6050Status result = mpu6050_init();
@@ -430,6 +432,7 @@ MPU6050Status imu_init(){
 
     // First imu_read() measures dt from here
     last_imu_ms = timer_millis();
+    have_last_w = false;
     return result;
 }
 
@@ -443,6 +446,18 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
             *p_dt = (imu_now - last_imu_ms) *0.001f;
             (*p_yaw_deg) += s.gz_dps * (*p_dt);
             last_imu_ms = imu_now;
+
+            // Move the accel reading from the IMU to the center of mass
+            // (see IMU_OFFSET_X_M in imu.h). alpha needs two samples
+            const float deg_to_rad = 0.0174532925f;
+            const float inv_g = 1.0f / 9.80665f;
+            float w = s.gz_dps * deg_to_rad;
+            float alpha = 0;
+            if (have_last_w && *p_dt > 0) alpha = (w - last_w) / *p_dt;
+            last_w = w;
+            have_last_w = true;
+            s.ax_g += IMU_OFFSET_X_M * w * w * inv_g;
+            s.ay_g -= IMU_OFFSET_X_M * alpha * inv_g;
 
             mpu6050_accel_tilt(&s, p_roll_deg, p_pitch_deg);
             *p_ax = s.ax_g;
