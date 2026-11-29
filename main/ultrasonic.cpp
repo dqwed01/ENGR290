@@ -12,11 +12,11 @@
 #include "src/timer.h"
 #include "src/global.h"
 
-#ifdef DEBUGGING
+#ifdef DEBUGGING_VERBOSE
 static char debug_message[64] = {0};
 #endif
 
-#ifdef LOGGING
+#ifdef DEBUGGING
 // One "label:value" line per reading, the format the Arduino Serial Plotter
 // expects. Non-readings show up as US_NO_READING (-1) or US_OUT_OF_RANGE.
 static void us_plot(float distance_cm){
@@ -47,7 +47,7 @@ static uint16_t read_pulse(volatile uint8_t* p_port, uint8_t pin, uint8_t value,
     uint32_t start = timer_micros();
     while (DIGITAL_READ(*p_port, pin) != value) {
         if (timer_micros() - start >= US_START_TIMEOUT_US) {
-            #ifdef DEBUGGING
+            #ifdef DEBUGGING_VERBOSE
             UART_transmit("read_pulse: Timed out waiting for start edge\n");
             #endif
             return 0;
@@ -58,7 +58,7 @@ static uint16_t read_pulse(volatile uint8_t* p_port, uint8_t pin, uint8_t value,
     start = timer_micros();
     while (DIGITAL_READ(*p_port, pin) == value) {
         if (timer_micros() - start >= timeout_us) {
-            #ifdef DEBUGGING
+            #ifdef DEBUGGING_VERBOSE
             UART_transmit("read_pulse: Timed out waiting for end edge\n");
             #endif
             return 0xFFFF;
@@ -66,7 +66,7 @@ static uint16_t read_pulse(volatile uint8_t* p_port, uint8_t pin, uint8_t value,
     }
 
     uint16_t pulse_us = (uint16_t)(timer_micros() - start);
-    #ifdef DEBUGGING
+    #ifdef DEBUGGING_VERBOSE
     sprintf(debug_message, "read_pulse(us):%u\n", pulse_us);
     UART_transmit(debug_message);
     #endif
@@ -85,10 +85,10 @@ float us_read(){
     // ECHO HIGH for ~38 ms with no echo). Triggering now would be ignored, and
     // we'd time the tail of the old pulse as a fake short distance.
     if (DIGITAL_READ(*us_echo_port, us_echo)) {
-        #ifdef DEBUGGING
+        #ifdef DEBUGGING_VERBOSE
         UART_transmit("us_read: Sensor busy, skipping\n");
         #endif
-        #ifdef LOGGING
+        #ifdef DEBUGGING
         us_plot(US_NO_READING);
         #endif
         return US_NO_READING;
@@ -108,13 +108,13 @@ float us_read(){
     } else {
         distance_cm = (pulse_us <= 116) ? 2 : pulse_us / 58.0; //Minimum distance is 2cm
     }
-    #ifdef DEBUGGING
+    #ifdef DEBUGGING_VERBOSE
     char num[7];
     dtostrf(distance_cm, 1, 2, num);
     sprintf(debug_message, "us_read: %s cm\n", num);
     UART_transmit(debug_message);
     #endif
-    #ifdef LOGGING
+    #ifdef DEBUGGING
     us_plot(distance_cm);
     #endif
     return distance_cm;

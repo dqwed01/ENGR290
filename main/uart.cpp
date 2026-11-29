@@ -82,6 +82,12 @@ unsigned char UART_receive() {
     return UDR0;
 }
 
+bool UART_try_receive(unsigned char* data) {
+    if (!(UCSR0A & (1 << RXC0))) return false;
+    *data = UDR0;
+    return true;
+}
+
 void uart_report_init() {
     last_report_ms = timer_millis();
 }

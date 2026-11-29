@@ -411,7 +411,7 @@ MPU6050Status imu_init(){
         result = mpu6050_calibrate_gyro(500);
     }
 
-    #ifdef DEBUGGING
+    #ifdef DEBUGGING_VERBOSE
     if (result != MPU6050_OK) {
         char message[24];
         sprintf(message, "imu_init failed: %d\n", result);

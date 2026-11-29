@@ -10,6 +10,8 @@ void UART_init();
 void UART_transmit_char(unsigned char data);
 void UART_transmit(const char* message);
 unsigned char UART_receive();
+// Non-blocking: returns false if no byte has arrived.
+bool UART_try_receive(unsigned char* data);
 
 // Start the report schedule after hovercraft initialization completes.
 void uart_report_init();

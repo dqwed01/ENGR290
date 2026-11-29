@@ -12,7 +12,7 @@
 #include "src/timer.h"
 #include "src/global.h"
 
-#ifdef DEBUGGING
+#ifdef DEBUGGING_VERBOSE
 static char debug_message[64] = {0};
 #endif
 
@@ -29,7 +29,7 @@ static uint8_t ifr_ema_ready = 0;  // bit n set once pin n has a first value
 
 static float adc_to_cm(float value){
     if (value < 80) value = 80;
-    float voltage = value * (2.55 / 1023.0);
+    float voltage = value * (4.6 / 1023.0);
     return 29.988 * pow(voltage, -1.173);
 }
 
@@ -50,7 +50,7 @@ static uint16_t adc_read_median(uint8_t pin){
     return s[IFR_SAMPLES / 2];
 }
 
-#ifdef LOGGING
+#ifdef DEBUGGING
 // "label:value" lines in the format the Arduino Serial Plotter expects.
 // Prints the median-only and fully filtered values so you can compare the
 // two traces. Failed reads show up as -1.
@@ -79,7 +79,7 @@ float ifr_read(uint8_t pin){
 
     uint16_t value = adc_read_median(pin);
     if (value == 0xFFFF) {
-        #ifdef LOGGING
+        #ifdef DEBUGGING
         ifr_plot(pin, -1.0, -1.0);
         #endif
         return -1.0;
@@ -94,13 +94,13 @@ float ifr_read(uint8_t pin){
     }
 
     float distance_cm = adc_to_cm(ifr_ema[pin]);
-    #ifdef DEBUGGING
+    #ifdef DEBUGGING_VERBOSE
     char num[7];
     dtostrf(distance_cm, 1, 2, num);
     sprintf(debug_message, "ifr_read: %s cm\n", num);
     UART_transmit(debug_message);
     #endif
-    #ifdef LOGGING
+    #ifdef DEBUGGING
     ifr_plot(pin, adc_to_cm(value), distance_cm);
     #endif
     return distance_cm;

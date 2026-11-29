@@ -26,14 +26,14 @@ uint16_t adc_read(uint8_t pin){
     int guard = 20000;
     do {
         if(--guard == 0){
-            #ifdef DEBUGGING
+            #ifdef DEBUGGING_VERBOSE
             UART_transmit("adc_read: Guard Failed\n");
             #endif
             return 0xFFFF;
         }
     } while (DIGITAL_READ(ADCSRA, ADSC));
 
-    #ifdef DEBUGGING
+    #ifdef DEBUGGING_VERBOSE
     sprintf(message, "ADC %d\n", ADC);
     UART_transmit(message);
     #endif
