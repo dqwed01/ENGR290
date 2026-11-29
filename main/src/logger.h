@@ -23,7 +23,7 @@
  * A log that is not armed is never overwritten, so plugging in to download
  * (which resets the board) cannot destroy the run.
  *
- * Enabled by LOGGING in global.h. Without it, these functions are empty and
+ * Enabled by EEPROM_LOG in global.h. Without it, these functions are empty and
  * the board boots straight into the main loop with no prompt.
  */
 
@@ -40,7 +40,7 @@ struct LogSample {
     float us_cm;
 };
 
-#ifdef LOGGING
+#ifdef EEPROM_LOG
 
 /*
  * Call once after hovercraft_init() (needs UART and the timer).
@@ -64,6 +64,6 @@ inline void logger_init() {}
 inline void logger_update(uint32_t, const LogSample*) {}
 inline bool logger_recording() { return false; }
 
-#endif // LOGGING
+#endif // EEPROM_LOG
 
 #endif

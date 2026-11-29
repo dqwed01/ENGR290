@@ -4,16 +4,15 @@
 
 #include "src/uart.h"
 #include "src/timer.h"
+#include "src/global.h"
+#include "src/infrared.h"
+#include "src/pins.h"
 
 namespace {
-char tx_buffer[96];
+char tx_buffer[128];  // every section on is ~120 bytes
 uint8_t tx_length = 0;
 uint8_t tx_position = 0;
 uint32_t last_report_ms = 0;
-
-// A signed 32-bit float needs up to 39 integer digits, a decimal point,
-// two fractional digits, and a terminator when formatted with dtostrf().
-constexpr size_t FLOAT_TEXT_CAPACITY = 44;
 
 void uart_tx_pump() {
     if (tx_position < tx_length && (UCSR0A & (1 << UDRE0))) {
@@ -21,36 +20,57 @@ void uart_tx_pump() {
     }
 }
 
-bool uart_queue_report(float yaw, float roll, float pitch,
-                       float ax, float ay, float az) {
+#if defined(IMU_STREAM) || defined(IR_STREAM) || defined(IR_RAW_STREAM) || defined(US_STREAM)
+// Appends " label:value" (no leading space for the first field). Stops
+// adding once the buffer is full, leaving room for "\r\n".
+void append_field(uint8_t* length, const char* label, float value, uint8_t decimals) {
+    // Keep dtostrf() inside its buffer: a runaway yaw integral or a garbage
+    // reading can't print more than 7 integer digits
+    if (value > 9999999.0f)  value = 9999999.0f;
+    if (value < -9999999.0f) value = -9999999.0f;
+    char number[16];
+    dtostrf(value, 1, decimals, number);
+    int n = snprintf(tx_buffer + *length, sizeof(tx_buffer) - 2 - *length,
+                     "%s%s:%s", *length ? " " : "", label, number);
+    if (n > 0 && *length + n < static_cast<int>(sizeof(tx_buffer)) - 2) *length += n;
+}
+
+bool uart_queue_report(const LogSample* s, float roll, float pitch) {
     if (tx_position < tx_length) {
-        return false;
+        return false;  // last line still going out
     }
 
-    char roll_text[FLOAT_TEXT_CAPACITY], pitch_text[FLOAT_TEXT_CAPACITY];
-    char yaw_text[FLOAT_TEXT_CAPACITY], ax_text[FLOAT_TEXT_CAPACITY];
-    char ay_text[FLOAT_TEXT_CAPACITY], az_text[FLOAT_TEXT_CAPACITY];
-    dtostrf(yaw, 1, 2, yaw_text);
-    dtostrf(roll, 1, 2, roll_text);
-    dtostrf(pitch, 1, 2, pitch_text);
-    dtostrf(ax, 1, 3, ax_text);
-    dtostrf(ay, 1, 3, ay_text);
-    dtostrf(az, 1, 3, az_text);
+    (void)s;  // unused when only IR_RAW_STREAM is on
+    uint8_t length = 0;
+    #ifdef IMU_STREAM
+    append_field(&length, "yaw", s->yaw_deg, 2);
+    append_field(&length, "roll", roll, 2);
+    append_field(&length, "pitch", pitch, 2);
+    append_field(&length, "ax", s->ax_g, 3);
+    append_field(&length, "ay", s->ay_g, 3);
+    append_field(&length, "az", s->az_g, 3);
+    #else
+    (void)roll; (void)pitch;
+    #endif
+    #ifdef IR_STREAM
+    append_field(&length, "ir1", s->ir1_cm, 2);
+    append_field(&length, "ir2", s->ir2_cm, 2);
+    #endif
+    #ifdef IR_RAW_STREAM
+    append_field(&length, "ir1_raw", ifr_last_raw_cm(IR_SENSOR1_PIN), 2);
+    append_field(&length, "ir2_raw", ifr_last_raw_cm(IR_SENSOR2_PIN), 2);
+    #endif
+    #ifdef US_STREAM
+    append_field(&length, "us", s->us_cm, 2);
+    #endif
+    tx_buffer[length++] = '\r';
+    tx_buffer[length++] = '\n';
 
-    // Serial Plotter "label:value" format; tools/stream_imu.py parses it too
-    int length = snprintf(tx_buffer, sizeof(tx_buffer),
-                          "yaw:%s roll:%s pitch:%s ax:%s ay:%s az:%s\r\n",
-                          yaw_text, roll_text, pitch_text, ax_text, ay_text, az_text);
-    if (length < 0) {
-        return false;
-    }
-    if (length >= static_cast<int>(sizeof(tx_buffer))) {
-        length = sizeof(tx_buffer) - 1;
-    }
-    tx_length = static_cast<uint8_t>(length);
+    tx_length = length;
     tx_position = 0;
     return true;
 }
+#endif
 }
 
 void UART_init() {
@@ -64,8 +84,8 @@ void UART_init() {
 }
 
 void UART_transmit_char(unsigned char data) {
-    // Finish any queued report first so blocking prints (debug plots, logger)
-    // don't land in the middle of a stream line
+    // Finish any queued report first so blocking prints (DEBUG_VERBOSE,
+    // logger prompt) don't land in the middle of a stream line
     while (tx_position < tx_length) uart_tx_pump();
     while (!(UCSR0A & (1 << UDRE0))) {}
     UDR0 = data;
@@ -92,13 +112,17 @@ void uart_report_init() {
     last_report_ms = timer_millis();
 }
 
-void uart_report_update(uint32_t now, float yaw, float roll, float pitch,
-                        float ax, float ay, float az) {
+void uart_report_update(uint32_t now, const LogSample* sample, float roll, float pitch) {
     uart_tx_pump();
+    #if defined(IMU_STREAM) || defined(IR_STREAM) || defined(IR_RAW_STREAM) || defined(US_STREAM)
     if (static_cast<uint32_t>(now - last_report_ms) >= UART_REPORT_PERIOD_MS &&
-        uart_queue_report(yaw, roll, pitch, ax, ay, az)) {
-        // Fell behind (e.g. a blocking print): skip ahead instead of bursting
+        uart_queue_report(sample, roll, pitch)) {
+        // Fell behind (a blocking print, or a line longer than the period
+        // takes to send): skip ahead instead of bursting
         last_report_ms = (static_cast<uint32_t>(now - last_report_ms) >= 2 * UART_REPORT_PERIOD_MS)
                              ? now : last_report_ms + UART_REPORT_PERIOD_MS;
     }
+    #else
+    (void)now; (void)sample; (void)roll; (void)pitch;
+    #endif
 }

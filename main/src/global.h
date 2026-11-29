@@ -3,15 +3,41 @@
 
 #include <stdint.h>
 
-//#define US_TESTING
-// Verbose UART prints from every sensor read
-// #define DEBUGGING_VERBOSE
-// Serial Plotter output (label:value lines). Turn DEBUGGING_VERBOSE off while using it
-// #define DEBUGGING
-// On-device sensor log in EEPROM, downloaded over USB after a run (see logger.h)
-// #define LOGGING
-// Live IMU stream over USB at 10 Hz, Serial Plotter format (see uart.h).
-// Record it with tools/stream_imu.py. Needs imu_init() in hovercraft_init()
-// #define IMU_STREAM
+/*
+ * Build options. Every .cpp that checks one of these must include this file:
+ * the Arduino build compiles each file on its own, so a missing include
+ * silently reads the option as off.
+ */
+
+// ---- What the board does ----------------------------------------------------
+// Course run: straight legs + U-turns (fsm.h), fans on.
+// Off: sensor mode, fans off, sensors read for the streams/log below.
+#define COURSE_TEST
+
+// ---- Live stream over USB ---------------------------------------------------
+// One Serial Plotter line at 10 Hz with a section for each sensor enabled
+// here (see uart.h). Never blocks the main loop. Record with
+// tools/stream_sensors.py
+// #define IMU_STREAM      // yaw, roll, pitch, ax/ay/az
+// #define IR_STREAM       // ir1, ir2 (cm)
+// #define IR_RAW_STREAM   // ir1_raw, ir2_raw (cm): IR before the moving average
+// #define US_STREAM       // us (cm)
+
+// ---- On-device log ----------------------------------------------------------
+// Every sensor logged to EEPROM, downloaded over USB after a run (see
+// logger.h). Independent of the stream options above
+// #define EEPROM_LOG
+
+// ---- Debugging --------------------------------------------------------------
+// Text prints from every sensor read, steering step and FSM change. Blocking,
+// and not plotter format
+// #define DEBUG_VERBOSE
+
+// ---- Hardware -----------------------------------------------------------------
+// ADC reference: AVCC by default (~4.6 V on USB, what adc_to_cm() assumes).
+// Define to use the external AREF pin instead; it floats if nothing is wired to it
+#define ADC_REF_AREF
+
+// Checks for combinations that don't work well are in main.ino
 
 #endif

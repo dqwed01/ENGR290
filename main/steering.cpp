@@ -36,8 +36,32 @@ static float clampf(float x, float limit){
     return x;
 }
 
+static float last_rate_ccw = 0;    // for steer_yaw_rate()
+
+// CCW-positive yaw rate (deg/s) from the integrated yaw. Smoother than a
+// single gyro sample because it averages every IMU reading since the last call.
+static float yaw_rate_ccw(float yaw_deg, uint32_t now_ms){
+    float rate = 0;
+    if (last_ms != 0 && now_ms != last_ms) {
+        float dt = (now_ms - last_ms) * 0.001f;
+        rate = STEER_YAW_SIGN * (yaw_deg - last_yaw) / dt;
+    }
+    last_yaw = yaw_deg;
+    last_ms = now_ms;
+    last_rate_ccw = rate;
+    return rate;
+}
+
+// turn_right > 0 turns the nose right. Clamps, maps to the servo, writes it.
+static float apply(float turn_right, float limit_deg){
+    turn_right = clampf(turn_right, limit_deg);
+    float angle = STEER_TRIM_DEG + STEER_SERVO_SIGN * turn_right;
+    servo_set_angle(angle);
+    return angle;
+}
+
 void steer_init(float yaw_deg){
-    held_yaw = yaw_deg;
+    held_yaw = STEER_YAW_SIGN * yaw_deg;
     last_yaw = yaw_deg;
     last_ms = 0;
     mode = STEER_IR;
@@ -45,19 +69,10 @@ void steer_init(float yaw_deg){
 }
 
 float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms){
-    // Yaw rate from the integrated yaw. Smoother than a single gyro sample
-    // because it averages every IMU reading since the last call.
     float yaw_ccw = STEER_YAW_SIGN * yaw_deg;
-    float yaw_rate_ccw = 0;
-    if (last_ms != 0 && now_ms != last_ms) {
-        float dt = (now_ms - last_ms) * 0.001f;
-        yaw_rate_ccw = STEER_YAW_SIGN * (yaw_deg - last_yaw) / dt;
-    }
-    last_yaw = yaw_deg;
-    last_ms = now_ms;
 
-    // Positive = turn right. Rotating left (CCW) needs a right correction.
-    float turn_right = STEER_KD_YAW_RATE * yaw_rate_ccw;
+    // Rotating left (CCW) needs a right correction.
+    float turn_right = STEER_KD_YAW_RATE * yaw_rate_ccw(yaw_deg, now_ms);
 
     if (ir_valid(ir_left_cm) && ir_valid(ir_right_cm)) {
         mode = STEER_IR;
@@ -72,11 +87,9 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
     }
 
-    turn_right = clampf(turn_right, STEER_MAX_DEG);
-    float angle = STEER_TRIM_DEG + STEER_SERVO_SIGN * turn_right;
-    servo_set_angle(angle);
+    float angle = apply(turn_right, STEER_MAX_DEG);
 
-    #ifdef DEBUGGING_VERBOSE
+    #ifdef DEBUG_VERBOSE
     char a[8], l[8], r[8], line[48];
     dtostrf(angle, 1, 1, a);
     dtostrf(ir_left_cm, 1, 1, l);
@@ -88,6 +101,20 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
     return angle;
 }
 
+float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms){
+    // Left of the target (CCW error > 0) -> turn right. Use the error the
+    // craft will have STEER_TURN_LEAD_S from now at its current rotation
+    // rate: still spinning fast near the target makes it change sign, so the
+    // servo unwinds and counter-steers before the heading gets there
+    float error_ccw = STEER_YAW_SIGN * (yaw_deg - target_yaw_deg);
+    float predicted_ccw = error_ccw + STEER_TURN_LEAD_S * yaw_rate_ccw(yaw_deg, now_ms);
+    return apply(STEER_KP_TURN * predicted_ccw, STEER_TURN_MAX_DEG);
+}
+
 SteerMode steer_mode(){
     return mode;
+}
+
+float steer_yaw_rate(){
+    return last_rate_ccw;
 }

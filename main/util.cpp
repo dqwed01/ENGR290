@@ -13,13 +13,15 @@ uint16_t adc_read(uint8_t pin){
         return 0xFFFF; //Invalid ADC pin
     } 
 
+    #ifdef DEBUG_VERBOSE
     char message[16];
-    #ifdef DEBUGGING
-    // AVCC reference (REFS0). REFS1:0 = 00 selects the external AREF pin,
-    // which floats if nothing is wired to it
+    #endif
+    #ifndef ADC_REF_AREF
+    // AVCC reference (REFS0), ~4.6 V on USB. REFS1:0 = 00 would select the
+    // external AREF pin, which floats if nothing is wired to it
     ADMUX = (1 << REFS0) | (pin & 0x07);
     #else
-    ADMUX = pin; // Select ADC pin (external AREF reference)
+    ADMUX = pin & 0x07; // External AREF reference
     #endif
     _delay_us(10);
 
@@ -32,14 +34,14 @@ uint16_t adc_read(uint8_t pin){
     int guard = 20000;
     do {
         if(--guard == 0){
-            #ifdef DEBUGGING_VERBOSE
+            #ifdef DEBUG_VERBOSE
             UART_transmit("adc_read: Guard Failed\n");
             #endif
             return 0xFFFF;
         }
     } while (DIGITAL_READ(ADCSRA, ADSC));
 
-    #ifdef DEBUGGING_VERBOSE
+    #ifdef DEBUG_VERBOSE
     sprintf(message, "ADC %d\n", ADC);
     UART_transmit(message);
     #endif

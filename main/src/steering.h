@@ -36,6 +36,15 @@
 #define STEER_KP_HEADING     1.0f     // servo deg per deg of yaw error (fallback mode)
 #define STEER_MAX_DEG        35.0f    // deflection limit, keeps most thrust pointing forward
 
+// ---- Turning (steer_to_heading) ---------------------------------------------
+#define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
+#define STEER_TURN_MAX_DEG   60.0f    // more deflection than going straight for a tight turn
+// Steer on the heading the craft will have this far ahead (yaw + rate x lead),
+// so it starts unwinding the spin before reaching the target and counter-steers
+// if it's still rotating fast. Higher = brakes earlier. Overshoots: raise it.
+// Stops short and creeps in: lower it
+#define STEER_TURN_LEAD_S    0.4f
+
 // ---- IR validity ------------------------------------------------------------
 // GP2Y0A21 is good for ~10-80 cm. Beyond STEER_IR_MAX_CM the wall is treated
 // as missing. Under 10 cm the sensor's curve folds back and reads far, so
@@ -57,6 +66,17 @@ void steer_init(float yaw_deg);
 // imu_read(). Writes the servo and returns the angle it set.
 float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
 
+// Turn toward target_yaw_deg (same units and sign as imu_read() yaw) at up
+// to STEER_TURN_MAX_DEG of deflection. Steers on the heading predicted
+// STEER_TURN_LEAD_S ahead, so the craft slows its rotation before the target
+// instead of overshooting. Call at the same fixed period as steer_update().
+// Returns the servo angle set.
+float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms);
+
 SteerMode steer_mode();
+
+// CCW-positive yaw rate (deg/s) from the last steer_update() /
+// steer_to_heading() call
+float steer_yaw_rate();
 
 #endif

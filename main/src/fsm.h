@@ -1,0 +1,61 @@
+#ifndef FSM_H
+#define FSM_H
+
+#include <stdint.h>
+
+/*
+ * Hovercraft FSM from docs/fsm/fsm.plantuml: Move <-> Turn. The bar check
+ * (lift fan off) isn't implemented yet, and the lift fan stays at the duty
+ * main.ino sets.
+ *
+ * Move: go straight with steer_update(). Turn condition: one IR reading
+ *   >> the other for FSM_CONFIRM_MS. The open side is the turn direction.
+ * Turn: the course's U-turn is two 90 deg bends back to back. At speed it
+ *   works better as one continuous rotation than stopping at 90 between
+ *   them, so Turn runs:
+ *   APPROACH  hold the heading for FSM_TURN_DELAY_MS so the craft is into
+ *             the opening before it turns
+ *   TURN      rotate straight to entry heading +/-180. The servo stays at
+ *             full deflection through the first bend; the yaw-rate damping
+ *             only eases it off approaching 180
+ *   ALIGN     move condition: yaw ~ 180 turned (TURN done) and IRx ~ IRy
+ * Every Turn stage has a timeout that moves on to the next stage, so a
+ * missed reading can't leave the craft spinning in place.
+ */
+
+// ---- Thrust ---------------------------------------------------------------
+#define FSM_MOVE_THRUST_PERCENT  60
+#define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
+
+// ---- Turn condition (Move -> Turn) ---------------------------------------
+#define FSM_TURN_RATIO        2.0f    // open side reads >= this x the other side...
+                                      // ...or past STEER_IR_MAX_CM while the other is valid
+#define FSM_CONFIRM_MS        100UL   // condition must hold this long (filters noise)
+#define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
+#define FSM_TURN_DELAY_MS     100UL   // keep going straight this long into the opening before turning
+
+// ---- Turn stages ------------------------------------------------------------
+#define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
+#define FSM_TURN_DONE_RATE    30.0f   // ...and rotating slower than this (deg/s), so Move
+                                      // doesn't inherit a spin it can't stop
+#define FSM_TURN_TIMEOUT_MS   5000UL
+#define FSM_ALIGN_RATIO       1.5f    // move condition: larger IR / smaller IR below this
+#define FSM_ALIGN_TIMEOUT_MS  1000UL
+
+enum FsmState {
+    FSM_MOVE = 0,
+    FSM_APPROACH,
+    FSM_TURN,
+    FSM_ALIGN
+};
+
+// Start in Move holding yaw_deg. Sets the thrust fan; the lift fan is the
+// caller's. Call after hovercraft_init(), once the run starts.
+void fsm_init(float yaw_deg, uint32_t now_ms);
+
+// Call at a fixed period (SERVO_UPDATE_MS) with fresh IR readings from
+// ifr_read() and the integrated yaw from imu_read(). Drives the servo and
+// thrust fan. Returns the current state.
+FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
+
+#endif

@@ -12,7 +12,7 @@
 #include "src/timer.h"
 #include "src/global.h"
 
-#ifdef DEBUGGING_VERBOSE
+#ifdef DEBUG_VERBOSE
 static char debug_message[64] = {0};
 #endif
 
@@ -26,6 +26,15 @@ static char debug_message[64] = {0};
 
 static float ifr_ema[8];
 static uint8_t ifr_ema_ready = 0;  // bit n set once pin n has a first value
+
+#ifdef IR_RAW_STREAM
+// Only kept when streamed: the extra cm conversion costs ~0.2 ms per read
+static float ifr_raw_cm[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
+
+float ifr_last_raw_cm(uint8_t pin){
+    return pin < 8 ? ifr_raw_cm[pin] : -1.0f;
+}
+#endif
 
 static float adc_to_cm(float value){
     if (value < 80) value = 80;
@@ -50,21 +59,6 @@ static uint16_t adc_read_median(uint8_t pin){
     return s[IFR_SAMPLES / 2];
 }
 
-#ifdef DEBUGGING
-// "label:value" lines in the format the Arduino Serial Plotter expects.
-// Prints the median-only and fully filtered values so you can compare the
-// two traces. Failed reads show up as -1.
-static void ifr_plot(uint8_t pin, float raw_cm, float filtered_cm){
-    char raw[10];
-    char filt[10];
-    char line[48];
-    dtostrf(raw_cm, 1, 2, raw);
-    dtostrf(filtered_cm, 1, 2, filt);
-    sprintf(line, "ir%u_raw:%s ir%u_cm:%s\n", pin, raw, pin, filt);
-    UART_transmit(line);
-}
-#endif
-
 void adc_init(){
     //Prescaler of 128 (125kHz ADC clock for 16MHz system clock)
     ADCSRA = (1 << ADEN) | (1 << ADPS2) | (1 << ADPS1) | (1 << ADPS0);
@@ -79,11 +73,14 @@ float ifr_read(uint8_t pin){
 
     uint16_t value = adc_read_median(pin);
     if (value == 0xFFFF) {
-        #ifdef DEBUGGING
-        ifr_plot(pin, -1.0, -1.0);
+        #ifdef IR_RAW_STREAM
+        ifr_raw_cm[pin] = -1.0f;
         #endif
         return -1.0;
     }
+    #ifdef IR_RAW_STREAM
+    ifr_raw_cm[pin] = adc_to_cm(value);
+    #endif
 
     uint8_t mask = 1 << pin;
     if (ifr_ema_ready & mask) {
@@ -94,14 +91,11 @@ float ifr_read(uint8_t pin){
     }
 
     float distance_cm = adc_to_cm(ifr_ema[pin]);
-    #ifdef DEBUGGING_VERBOSE
+    #ifdef DEBUG_VERBOSE
     char num[7];
     dtostrf(distance_cm, 1, 2, num);
     sprintf(debug_message, "ifr_read: %s cm\n", num);
     UART_transmit(debug_message);
-    #endif
-    #ifdef DEBUGGING
-    ifr_plot(pin, adc_to_cm(value), distance_cm);
     #endif
     return distance_cm;
 }

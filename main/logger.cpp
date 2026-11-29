@@ -9,7 +9,7 @@
 #include "src/timer.h"
 #include "src/uart.h"
 
-#ifdef LOGGING
+#ifdef EEPROM_LOG
 
 namespace {
 // ---- EEPROM layout ---------------------------------------------------------
@@ -265,4 +265,4 @@ bool logger_recording() {
     return state == STATE_RECORDING;
 }
 
-#endif // LOGGING
+#endif // EEPROM_LOG
