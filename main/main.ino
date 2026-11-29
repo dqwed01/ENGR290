@@ -27,7 +27,7 @@
  
 int main(){
     hovercraft_init();
-    uart_report_init(start_ms);
+    uart_report_init();
  
     while(1) {
         pwm_set_duty(&OCR0A, 255, 80); // set lift fan

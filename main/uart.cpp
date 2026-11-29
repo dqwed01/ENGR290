@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include "src/uart.h"
+#include "src/timer.h"
 
 namespace {
 constexpr uint32_t REPORT_PERIOD_MS = 1500;
@@ -81,8 +82,8 @@ unsigned char UART_receive() {
     return UDR0;
 }
 
-void uart_report_init(uint32_t start_ms) {
-    last_report_ms = start_ms;
+void uart_report_init() {
+    last_report_ms = timer_millis();
 }
 
 void uart_report_update(uint32_t now, float roll, float pitch, float yaw,

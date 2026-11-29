@@ -12,7 +12,7 @@ void UART_transmit(const char* message);
 unsigned char UART_receive();
 
 // Start the report schedule after hovercraft initialization completes.
-void uart_report_init(uint32_t start_ms);
+void uart_report_init();
 
 // Call once per main-loop iteration. Sends at most one queued byte without
 // waiting and queues a fresh report every 1.5 s when the buffer is available.
