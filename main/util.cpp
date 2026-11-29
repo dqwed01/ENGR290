@@ -14,7 +14,13 @@ uint16_t adc_read(uint8_t pin){
     } 
 
     char message[16];
-    ADMUX = pin; // Select ADC pin
+    #ifdef DEBUGGING
+    // AVCC reference (REFS0). REFS1:0 = 00 selects the external AREF pin,
+    // which floats if nothing is wired to it
+    ADMUX = (1 << REFS0) | (pin & 0x07);
+    #else
+    ADMUX = pin; // Select ADC pin (external AREF reference)
+    #endif
     _delay_us(10);
 
     //Flush out previous channel's charge

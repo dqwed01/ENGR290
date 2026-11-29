@@ -62,9 +62,9 @@ int main(){
         //     pwm_set_duty(&OCR0B, 255, 0);  // zero thrust fan
         // }
 
-        ifr_read(IR_SENSOR1_PIN);
-        ifr_read(IR_SENSOR2_PIN);
-        us_read();
+        // ifr_read(IR_SENSOR1_PIN);
+        // ifr_read(IR_SENSOR2_PIN);
+        // // us_read();
     }
 
     return 0;
