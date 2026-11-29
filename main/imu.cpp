@@ -118,6 +118,7 @@ const uint8_t REG_POWER_2 = 0x6C;
 const uint8_t REG_WHO_AM_I = 0x75;
 
 uint8_t device_address = 0x68;
+uint8_t last_identity = 0;  // WHO_AM_I from the last init, for the boot report
 bool initialized = false;
 float gyro_scale = 131.0f;
 float accel_scale = 16384.0f;
@@ -242,6 +243,7 @@ MPU6050Status mpu6050_init(uint8_t address) {
     uint8_t identity;
     MPU6050Status result = read_registers(REG_WHO_AM_I, &identity, 1);
     if (result != MPU6050_OK) return result;
+    last_identity = identity;
     if (identity != 0x68) return MPU6050_WRONG_ID;
 
     result = write_register(REG_POWER_1, 0x80); // Device reset.
@@ -411,13 +413,20 @@ MPU6050Status imu_init(){
         result = mpu6050_calibrate_gyro(500);
     }
 
-    #ifdef DEBUGGING_VERBOSE
-    if (result != MPU6050_OK) {
-        char message[24];
-        sprintf(message, "imu_init failed: %d\n", result);
-        UART_transmit(message);
+    // Always reported: a failed init leaves every IMU value at 0 with no
+    // other sign anything is wrong
+    static const char* const names[] = {
+        "ok", "TIMEOUT (bus stuck or no new samples, check SDA/SCL and pull-ups)",
+        "NACK (nothing at 0x68, check power, wiring, AD0 pin)",
+        "BUS_ERROR", "WRONG_ID", "BAD_ARGUMENT", "NOT_INITIALIZED"
+    };
+    char message[80];
+    if (result == MPU6050_WRONG_ID) {
+        sprintf(message, "imu_init: WRONG_ID (WHO_AM_I = 0x%02X, expected 0x68)\r\n", last_identity);
+    } else {
+        sprintf(message, "imu_init: %s\r\n", names[result]);
     }
-    #endif
+    UART_transmit(message);
 
     // First imu_read() measures dt from here
     last_imu_ms = timer_millis();
