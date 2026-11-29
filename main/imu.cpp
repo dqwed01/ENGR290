@@ -7,10 +7,102 @@
 #include <util/delay.h>
 #include <util/twi.h>
 #include <math.h>
+#include <stdio.h>
 
 #include "src/imu.h"
 #include "src/global.h"
 #include "src/timer.h"
+#include "src/uart.h"
+
+// ---- MPU6050 driver (private to this file) --------------------------------
+
+enum MPU6050GyroRange {
+    MPU6050_GYRO_250_DPS = 0,
+    MPU6050_GYRO_500_DPS,
+    MPU6050_GYRO_1000_DPS,
+    MPU6050_GYRO_2000_DPS
+};
+
+enum MPU6050AccelRange {
+    MPU6050_ACCEL_2G = 0,
+    MPU6050_ACCEL_4G,
+    MPU6050_ACCEL_8G,
+    MPU6050_ACCEL_16G
+};
+
+struct MPU6050Raw {
+    int16_t ax, ay, az;
+    int16_t temperature;
+    int16_t gx, gy, gz;
+};
+
+struct MPU6050Sample {
+    float ax_g, ay_g, az_g;       // Sensor-frame acceleration, INCLUDING gravity.
+    float gx_dps, gy_dps, gz_dps; // Angular velocity, NOT angles; bias corrected.
+    float temperature_c;        // Sensor die temperature, not ambient air.
+};
+
+struct MPU6050GyroBias {
+    float x_dps, y_dps, z_dps;
+};
+
+namespace {
+/*
+ * Set up 100 kHz TWI, verify identity, reset/wake the sensor, and configure:
+ * +/-250 deg/s, +/-2 g, DLPF=3 (gyro bandwidth 42 Hz), 100 samples/second.
+ * Initialization takes about 0.25 seconds. AD0 low -> 0x68; high -> 0x69.
+ * WHO_AM_I is 0x68 at EITHER address. One sensor instance is supported.
+ */
+MPU6050Status mpu6050_init(uint8_t address = 0x68);
+
+/* Settings change both the device registers and the driver's unit conversion.
+ * A failed configuration write invalidates initialization: call imu_init() again.
+ * Gyro bias is stored in deg/s, so changing range does not rescale the bias.
+ * After a setting change, wait for data_ready() before reading the new range.
+ */
+MPU6050Status mpu6050_set_gyro_range(MPU6050GyroRange range);
+MPU6050Status mpu6050_set_accel_range(MPU6050AccelRange range);
+
+/*
+ * dlpf: 0..6; 7 is reserved and rejected.
+ * Sensor output rate = (dlpf == 0 ? 8000 : 1000) / (1 + divider) Hz.
+ * Examples: (3,9) = 100 Hz; (3,255) = 3.90625 Hz; (0,0) = 8000 Hz.
+ * These are SENSOR rates, not guaranteed host reading rates. Acceleration has
+ * at most 1000 fresh samples/s. This basic driver reads latest data, not FIFO.
+ */
+MPU6050Status mpu6050_set_sample_rate(uint8_t dlpf, uint8_t divider);
+// float mpu6050_sample_rate_hz(); // 0 if not initialized.
+
+/* Reading INT_STATUS clears its data-ready flag. A true result means at least
+ * one sample arrived; it is not a count of missed samples.
+ * Read functions leave the caller's output unchanged on failure.
+ */
+MPU6050Status mpu6050_data_ready(bool *ready);
+MPU6050Status mpu6050_read_raw(MPU6050Raw *sample);
+MPU6050Status mpu6050_read(MPU6050Sample *sample);
+
+/*
+ * Average fresh gyro readings while the board is COMPLETELY STILL.
+ * Default: 200 samples, about 2 s at the default 100 Hz. At 3.90625 Hz this
+ * takes about 51 s. Polls with bounded waits; does not use an AVR timer.
+ * Constant rotation cannot be distinguished from bias: the caller must keep
+ * the board still. Old bias is retained if calibration fails.
+ * This calibrates the gyroscope only; it does NOT remove gravity from accel.
+ */
+MPU6050Status mpu6050_calibrate_gyro(uint16_t samples = 200);
+// MPU6050GyroBias mpu6050_get_gyro_bias();
+void mpu6050_clear_gyro_bias();
+
+/*
+ * Simple gravity-based tilt, useful for checking axes on a stationary board.
+ * Convention: Z up, roll about X, pitch about Y; results are in degrees.
+ * Movement/linear acceleration corrupts these estimates. This is not a fused
+ * attitude estimate and cannot measure yaw. Returns false for zero gravity
+ * magnitude or when roll is undefined (gravity lies along X).
+ */
+bool mpu6050_accel_tilt(const MPU6050Sample *sample,
+                       float *roll_deg, float *pitch_deg);
+}
 
 namespace {
 // MPU6050 register addresses, from the manufacturer's register map.
@@ -29,8 +121,8 @@ uint8_t device_address = 0x68;
 bool initialized = false;
 float gyro_scale = 131.0f;
 float accel_scale = 16384.0f;
-uint8_t active_dlpf = 3;
-uint8_t active_divider = 9;
+// uint8_t active_dlpf = 3;
+// uint8_t active_divider = 9;
 MPU6050GyroBias gyro_bias = {0.0f, 0.0f, 0.0f};
 
 // Every hardware wait is bounded. The delay is a CPU busy-wait, so this driver
@@ -134,7 +226,6 @@ MPU6050Status configuration_result(MPU6050Status result) {
     if (result != MPU6050_OK) initialized = false;
     return result;
 }
-} // Private names cannot collide with the project's supplied TWI functions.
 
 MPU6050Status mpu6050_init(uint8_t address) {
     if (address != 0x68 && address != 0x69) return MPU6050_BAD_ARGUMENT;
@@ -172,8 +263,8 @@ MPU6050Status mpu6050_init(uint8_t address) {
     _delay_ms(50); // Let the gyro settle after waking.
     gyro_scale = 131.0f;
     accel_scale = 16384.0f;
-    active_dlpf = 3;
-    active_divider = 9;
+    // active_dlpf = 3;
+    // active_divider = 9;
     mpu6050_clear_gyro_bias();
     initialized = true;
     return MPU6050_OK;
@@ -208,17 +299,18 @@ MPU6050Status mpu6050_set_sample_rate(uint8_t dlpf, uint8_t divider) {
     if (dlpf > 6) return MPU6050_BAD_ARGUMENT;
     MPU6050Status result = write_register(REG_CONFIG, dlpf);
     if (result == MPU6050_OK) result = write_register(REG_SAMPLE_DIV, divider);
-    if (result == MPU6050_OK) {
-        active_dlpf = dlpf;
-        active_divider = divider;
-    }
+    // if (result == MPU6050_OK) {
+    //     active_dlpf = dlpf;
+    //     active_divider = divider;
+    // }
     return configuration_result(result);
 }
 
-float mpu6050_sample_rate_hz() {
-    if (!initialized) return 0.0f;
-    return (active_dlpf == 0 ? 8000.0f : 1000.0f) / (1.0f + active_divider);
-}
+// // Commented out because nothing calls it
+// float mpu6050_sample_rate_hz() {
+//     if (!initialized) return 0.0f;
+//     return (active_dlpf == 0 ? 8000.0f : 1000.0f) / (1.0f + active_divider);
+// }
 
 MPU6050Status mpu6050_data_ready(bool *ready) {
     if (!ready) return MPU6050_BAD_ARGUMENT;
@@ -289,7 +381,8 @@ MPU6050Status mpu6050_calibrate_gyro(uint16_t samples) {
     return MPU6050_OK;
 }
 
-MPU6050GyroBias mpu6050_get_gyro_bias() { return gyro_bias; }
+// Commented out because nothing calls it.
+// MPU6050GyroBias mpu6050_get_gyro_bias() { return gyro_bias; }
 
 void mpu6050_clear_gyro_bias() {
     gyro_bias.x_dps = gyro_bias.y_dps = gyro_bias.z_dps = 0.0f;
@@ -304,10 +397,35 @@ bool mpu6050_accel_tilt(const MPU6050Sample *sample, float *roll_deg, float *pit
     *pitch_deg = atan2f(-sample->ax_g, sqrtf(yz_squared)) * radians_to_degrees;
     return true;
 }
+} // Private names cannot collide with the project's supplied TWI functions.
+
+static uint32_t last_imu_ms = 0;
+
+MPU6050Status imu_init(){
+    MPU6050Status result = mpu6050_init();
+    if (result == MPU6050_OK) result = mpu6050_set_gyro_range(MPU6050_GYRO_250_DPS);
+    if (result == MPU6050_OK) result = mpu6050_set_accel_range(MPU6050_ACCEL_2G);
+    if (result == MPU6050_OK) result = mpu6050_set_sample_rate(3, 9);
+    if (result == MPU6050_OK) {
+        _delay_ms(2000);
+        result = mpu6050_calibrate_gyro(500);
+    }
+
+    #ifdef DEBUGGING
+    if (result != MPU6050_OK) {
+        char message[24];
+        sprintf(message, "imu_init failed: %d\n", result);
+        UART_transmit(message);
+    }
+    #endif
+
+    // First imu_read() measures dt from here
+    last_imu_ms = timer_millis();
+    return result;
+}
 
 bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_ax, float* p_ay, float* p_az, float* p_dt){
     MPU6050Sample s = {0, 0, 0, 0, 0, 0, 0};
-    static uint32_t last_imu_ms = start_ms; 
     bool ready = false;
     if(mpu6050_data_ready(&ready) == MPU6050_OK && ready){
         if(mpu6050_read(&s) == MPU6050_OK){
