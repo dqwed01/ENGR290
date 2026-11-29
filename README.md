@@ -15,3 +15,13 @@ During a run the hovercraft logs yaw, ax/ay/az, both IR distances, and the ultra
    `python3 tools/download_log.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`; add `--arm` to set up the next run).
 
 At the prompt, `q` continues booting. When the log isn't armed, the board boots normally after 5 s with no command, so the hovercraft still runs without a laptop attached.
+
+## Live IMU stream
+
+With `#define IMU_STREAM` in [main/src/global.h](main/src/global.h), the board sends yaw, roll, pitch and ax/ay/az over USB 10 times a second, in Arduino Serial Plotter format (`yaw:12.34 roll:-1.23 ...`). Sending never blocks the main loop, but the loop must keep spinning (no `_delay_ms`) or the stream stalls.
+
+- **Watch:** open the Serial Plotter at 9600 baud. Yaw is in degrees and acceleration in g, so click legend entries to hide the series you don't need.
+- **Record:** close the Serial Monitor/Plotter, then run
+  `python3 tools/stream_imu.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`). Ctrl+C stops and saves. Opening the port resets the board, so keep it still for the ~4.5 s gyro calibration.
+
+It can run alongside `LOGGING`, but the cable has to stay plugged in, so it's for bench and tethered tests.

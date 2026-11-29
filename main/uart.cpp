@@ -6,8 +6,7 @@
 #include "src/timer.h"
 
 namespace {
-constexpr uint32_t REPORT_PERIOD_MS = 1500;
-char tx_buffer[144];
+char tx_buffer[96];
 uint8_t tx_length = 0;
 uint8_t tx_position = 0;
 uint32_t last_report_ms = 0;
@@ -22,8 +21,8 @@ void uart_tx_pump() {
     }
 }
 
-bool uart_queue_report(float roll, float pitch, float yaw,
-                       float ax, float ay, float az, float positionx) {
+bool uart_queue_report(float yaw, float roll, float pitch,
+                       float ax, float ay, float az) {
     if (tx_position < tx_length) {
         return false;
     }
@@ -31,19 +30,17 @@ bool uart_queue_report(float roll, float pitch, float yaw,
     char roll_text[FLOAT_TEXT_CAPACITY], pitch_text[FLOAT_TEXT_CAPACITY];
     char yaw_text[FLOAT_TEXT_CAPACITY], ax_text[FLOAT_TEXT_CAPACITY];
     char ay_text[FLOAT_TEXT_CAPACITY], az_text[FLOAT_TEXT_CAPACITY];
-    char position_text[FLOAT_TEXT_CAPACITY];
+    dtostrf(yaw, 1, 2, yaw_text);
     dtostrf(roll, 1, 2, roll_text);
     dtostrf(pitch, 1, 2, pitch_text);
-    dtostrf(yaw, 1, 2, yaw_text);
-    dtostrf(ax, 1, 2, ax_text);
-    dtostrf(ay, 1, 2, ay_text);
-    dtostrf(az, 1, 2, az_text);
-    dtostrf(positionx, 1, 2, position_text);
+    dtostrf(ax, 1, 3, ax_text);
+    dtostrf(ay, 1, 3, ay_text);
+    dtostrf(az, 1, 3, az_text);
 
+    // Serial Plotter "label:value" format; tools/stream_imu.py parses it too
     int length = snprintf(tx_buffer, sizeof(tx_buffer),
-                          "roll=%s pitch=%s yaw=%s deg | ax=%s ay=%s az=%s | positionx=%s g\r\n",
-                          roll_text, pitch_text, yaw_text, ax_text, ay_text,
-                          az_text, position_text);
+                          "yaw:%s roll:%s pitch:%s ax:%s ay:%s az:%s\r\n",
+                          yaw_text, roll_text, pitch_text, ax_text, ay_text, az_text);
     if (length < 0) {
         return false;
     }
@@ -67,6 +64,9 @@ void UART_init() {
 }
 
 void UART_transmit_char(unsigned char data) {
+    // Finish any queued report first so blocking prints (debug plots, logger)
+    // don't land in the middle of a stream line
+    while (tx_position < tx_length) uart_tx_pump();
     while (!(UCSR0A & (1 << UDRE0))) {}
     UDR0 = data;
 }
@@ -92,11 +92,13 @@ void uart_report_init() {
     last_report_ms = timer_millis();
 }
 
-void uart_report_update(uint32_t now, float roll, float pitch, float yaw,
-                        float ax, float ay, float az, float positionx) {
+void uart_report_update(uint32_t now, float yaw, float roll, float pitch,
+                        float ax, float ay, float az) {
     uart_tx_pump();
-    if (static_cast<uint32_t>(now - last_report_ms) >= REPORT_PERIOD_MS &&
-        uart_queue_report(roll, pitch, yaw, ax, ay, az, positionx)) {
-        last_report_ms += REPORT_PERIOD_MS;
+    if (static_cast<uint32_t>(now - last_report_ms) >= UART_REPORT_PERIOD_MS &&
+        uart_queue_report(yaw, roll, pitch, ax, ay, az)) {
+        // Fell behind (e.g. a blocking print): skip ahead instead of bursting
+        last_report_ms = (static_cast<uint32_t>(now - last_report_ms) >= 2 * UART_REPORT_PERIOD_MS)
+                             ? now : last_report_ms + UART_REPORT_PERIOD_MS;
     }
 }
