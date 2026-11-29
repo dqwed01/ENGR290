@@ -63,22 +63,30 @@ void timer_init(){
     TCCR2B = (1 << CS22);
 
     // ------ Timer 1 (PWM for Servo Motor) ------
-    // Stop Timer1
-    TCCR1B &= 0xF8;
-
-    // COM1A1: Non-inverting on PB1
-    // WGM11: low half of the mode bits (WGM13:12 are set in TCCR1B below)
+    // Order matters here. Select the final mode (with the clock stopped)
+    // BEFORE writing ICR1 and OCR1A:
+    //  - the datasheet only allows ICR1 writes once WGM13:10 picks a mode
+    //    that uses ICR1 as TOP
+    //  - OCR1A is double buffered in PWM modes. Written while the timer sat
+    //    in a different mode, the center value apparently never reached the
+    //    compare register: the servo drove to its negative end stop (as for a
+    //    0 µs pulse) until the first servo_set_angle()
+    // WGM13:10 = 1110: Fast PWM with TOP = ICR1. COM1A1: non-inverting on PB1
+    TCCR1B = (1 << WGM13) | (1 << WGM12);   // no clock bits: still stopped
     TCCR1A = (1 << COM1A1) | (1 << WGM11);
+    TCNT1 = 0;
 
     // Period: (39999 + 1) × 0.5 µs = 20 ms
     ICR1 = SERVO_PWM_TOP;
     // Pulse: 3000 × 0.5 µs = 1.5 ms
     OCR1A = SERVO_PWM_CENTER;
 
-    // WGM13:10 = 1110: Fast PWM with TOP = ICR1.
-    // CS11: prescaler 8: 16 MHz / 8 = 2 MHz, so one tick = 0.5 µs.
-    // Written last so Timer1 only starts once ICR1 and OCR1A are set
+    // CS11: prescaler 8: 16 MHz / 8 = 2 MHz, so one tick = 0.5 µs. Starts Timer1
     TCCR1B = (1 << WGM13) | (1 << WGM12) | (1 << CS11);
+
+    // Same write servo_set_angle() does, now that the timer runs in its final
+    // mode, so the center pulse takes effect within one 20 ms period
+    OCR1A = SERVO_PWM_CENTER;
 
     // ------ Timer 0 (PWM for Lift and Thrust Fans) ------
     // Stop Timer0
