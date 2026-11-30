@@ -20,7 +20,7 @@ enum MPU6050Status {
 };
 
 /*
- * Configure the MPU6050 (+/-250 deg/s, +/-2 g, 100 Hz) and calibrate the gyro.
+ * Configure the MPU6050 (+/-500 deg/s, +/-2 g, 100 Hz) and calibrate the gyro.
  * The board must be still. Takes ~4.5 s. Stops at the first failing step and
  * returns its status. Always prints one "imu_init: ..." line with the result.
  * Needs UART_init() and timer_init() done first.

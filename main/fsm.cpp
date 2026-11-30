@@ -7,6 +7,7 @@
 #include "src/pwm.h"
 #include "src/global.h"
 #include "src/uart.h"
+#include "src/imu.h"
 
 static FsmState state = FSM_MOVE;
 static uint32_t state_start_ms = 0;
@@ -122,7 +123,8 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between
         steer_to_heading(turn_target, yaw_deg, now_ms);
-        if (heading_reached(turn_target, yaw_deg) || timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
+        if ((heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
+            timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
             enter(FSM_ALIGN, now_ms);
         break;
 

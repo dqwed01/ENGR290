@@ -50,6 +50,7 @@ namespace {
 /*
  * Set up 100 kHz TWI, verify identity, reset/wake the sensor, and configure:
  * +/-250 deg/s, +/-2 g, DLPF=3 (gyro bandwidth 42 Hz), 100 samples/second.
+ * (imu_init() then raises the gyro range to +/-500 deg/s.)
  * (imu_init() then lowers the DLPF to 4, 20 Hz, to keep fan vibration out.)
  * Initialization takes about 0.25 seconds. AD0 low -> 0x68; high -> 0x69.
  * WHO_AM_I is 0x68 at EITHER address. One sensor instance is supported.
@@ -409,7 +410,9 @@ static float yaw_rate_filt_dps = 0;  // imu_yaw_rate_dps(), smoothed every sampl
 
 MPU6050Status imu_init(){
     MPU6050Status result = mpu6050_init();
-    if (result == MPU6050_OK) result = mpu6050_set_gyro_range(MPU6050_GYRO_250_DPS);
+    // +/-500 deg/s: the U-turn reaches ~235 deg/s (run1.csv), right at the
+    // +/-250 limit, where a saturated gyro would under-read yaw
+    if (result == MPU6050_OK) result = mpu6050_set_gyro_range(MPU6050_GYRO_500_DPS);
     if (result == MPU6050_OK) result = mpu6050_set_accel_range(MPU6050_ACCEL_2G);
     // DLPF 4: 20 Hz gyro / 21 Hz accel bandwidth, ~8.5 ms delay. Filters fan
     // vibration inside the sensor, before sampling, where it can't alias.

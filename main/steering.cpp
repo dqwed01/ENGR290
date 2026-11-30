@@ -92,7 +92,7 @@ float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms){
     (void)now_ms;
     // Left of the target (CCW error > 0) -> turn right, and damp the rotation
     float error_ccw = STEER_YAW_SIGN * (yaw_deg - target_yaw_deg);
-    float turn_right = STEER_KP_TURN * error_ccw + STEER_KD_YAW_RATE * yaw_rate_ccw();
+    float turn_right = STEER_KP_TURN * error_ccw + STEER_KD_TURN * yaw_rate_ccw();
     return apply(turn_right, STEER_TURN_MAX_DEG);
 }
 

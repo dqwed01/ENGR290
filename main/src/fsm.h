@@ -25,17 +25,19 @@
 
 // ---- Thrust ---------------------------------------------------------------
 #define FSM_MOVE_THRUST_PERCENT  60
-#define FSM_TURN_THRUST_PERCENT  80   // lower = slower into the bend, but less turning force
+#define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
 
 // ---- Turn condition (Move -> Turn) ---------------------------------------
 #define FSM_TURN_RATIO        2.0f    // open side reads >= this x the other side...
                                       // ...or past STEER_IR_MAX_CM while the other is valid
 #define FSM_CONFIRM_MS        100UL   // condition must hold this long (filters noise)
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
-#define FSM_TURN_DELAY_MS     400UL   // keep going straight this long into the opening before turning
+#define FSM_TURN_DELAY_MS     50UL   // keep going straight this long into the opening before turning
 
 // ---- Turn stages ------------------------------------------------------------
-#define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180
+#define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
+#define FSM_TURN_DONE_RATE    40.0f   // ...and spinning slower than this (deg/s). In run1 the
+                                      // turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it
 #define FSM_TURN_TIMEOUT_MS   5000UL
 #define FSM_ALIGN_RATIO       1.5f    // move condition: larger IR / smaller IR below this
 #define FSM_ALIGN_TIMEOUT_MS  1000UL

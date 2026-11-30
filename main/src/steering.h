@@ -39,8 +39,11 @@
 // ---- Turning (steer_to_heading) ---------------------------------------------
 #define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
 #define STEER_TURN_MAX_DEG   60.0f    // more deflection than going straight for a tight turn
-// Damping during the turn is STEER_KD_YAW_RATE above. Overshoots: raise it.
-// Turns too slowly / stops short: lower it, or raise STEER_KP_TURN
+// The servo reverses when STEER_KD_TURN / STEER_KP_TURN x rate from the target
+// (0.4 s of rotation: 80 deg at 200 deg/s). run1.csv needed ~90 deg to stop
+// from 200 deg/s, which 0.25 (the straight-line damping) only gave ~33 deg.
+// Overshoots: raise it. Stops short and creeps in: lower it
+#define STEER_KD_TURN        0.6f     // servo deg per deg/s of yaw rate, in turns
 
 // ---- IR validity ------------------------------------------------------------
 // GP2Y0A21 is good for ~10-80 cm. Beyond STEER_IR_MAX_CM the wall is treated
