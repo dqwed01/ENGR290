@@ -45,7 +45,7 @@
                                       // run1 the turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it.
                                       // TURN_1 doesn't wait to slow down: CROSS holds +/-90 and damps it
 #define FSM_TURN_TIMEOUT_MS   5000UL  // per half turn
-#define FSM_CROSS_MS          500UL   // starting guess. Ends on the divider tip again: raise.
+#define FSM_CROSS_MS          300UL   // starting guess. Ends on the divider tip again: raise.
                                       // Hits the far wall before turning down: lower
 #define FSM_ALIGN_RATIO       1.5f    // move condition: larger IR / smaller IR below this
 #define FSM_ALIGN_TIMEOUT_MS  1000UL
