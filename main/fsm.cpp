@@ -29,13 +29,15 @@ static bool ir_valid(float cm){
 
 // The FSM's "IRx_cm >> IRy_cm": this side is open while the other side
 // still sees a wall. Both sides open (wide area) doesn't count.
-static bool ir_open(float side_cm, float other_cm){
+// on_heading: yaw is within FSM_RATIO_MAX_OFF_DEG of the leg's heading.
+static bool ir_open(float side_cm, float other_cm, bool on_heading){
     if (!ir_valid(other_cm)) return false;
     if (side_cm > STEER_IR_MAX_CM) return true;
     // Pressed against a wall, the ratio means nothing: in run1 the craft sat
     // at 9 cm from one wall and 24 from the other, and 24 >= 2 x 9 started a
-    // false turn. A real opening still reads past STEER_IR_MAX_CM above.
-    if (other_cm < FSM_RATIO_MIN_WALL_CM) return false;
+    // false turn. Crooked, one side reads long and the ratio means nothing
+    // either. A real opening still reads past STEER_IR_MAX_CM above.
+    if (other_cm < FSM_RATIO_MIN_WALL_CM || !on_heading) return false;
     return ir_valid(side_cm) && side_cm >= FSM_TURN_RATIO * other_cm;
 }
 
@@ -104,8 +106,10 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         move_heading += MOVE_HEADING_ALPHA * (yaw_deg - move_heading);
 
         if (!timed_out(now_ms, FSM_MOVE_MIN_MS)) break;
-        bool left_open  = ir_open(ir_left_cm, ir_right_cm);
-        bool right_open = ir_open(ir_right_cm, ir_left_cm);
+        // In Move, turn_target is still the heading of this leg
+        bool on_heading = fabsf(yaw_deg - turn_target) <= FSM_RATIO_MAX_OFF_DEG;
+        bool left_open  = ir_open(ir_left_cm, ir_right_cm, on_heading);
+        bool right_open = ir_open(ir_right_cm, ir_left_cm, on_heading);
         if (confirmed(left_open || right_open, now_ms)) {
             turn_dir = left_open ? +1 : -1;
             // Measured from the smoothed heading so the steering's wobble at
