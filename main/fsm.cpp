@@ -122,8 +122,7 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between
         steer_to_heading(turn_target, yaw_deg, now_ms);
-        if ((heading_reached(turn_target, yaw_deg) && fabsf(steer_yaw_rate()) < FSM_TURN_DONE_RATE) ||
-            timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
+        if (heading_reached(turn_target, yaw_deg) || timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
             enter(FSM_ALIGN, now_ms);
         break;
 

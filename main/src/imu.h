@@ -48,4 +48,15 @@ MPU6050Status imu_init();
 bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg,
                 float* p_ax, float* p_ay, float* p_az, float* p_dt);
 
+// Yaw rate (deg/s, same sign as yaw) from the gyro, bias corrected and
+// smoothed over every sample with IMU_RATE_ALPHA. Cleaner than differencing
+// yaw (the IMU's 100 Hz samples aren't synchronized with a 20 ms control
+// tick, so a window holds 1-3 of them) and than the last raw sample (fan
+// vibration made the turn controller's servo jitter ~30 deg).
+float imu_yaw_rate_dps();
+
+// Moving average on the yaw rate, per 100 Hz sample: 0.3 -> ~28 ms time
+// constant. Lower = smoother but more lag. Servo still jitters: lower it
+#define IMU_RATE_ALPHA  0.3f
+
 #endif

@@ -50,6 +50,7 @@ namespace {
 /*
  * Set up 100 kHz TWI, verify identity, reset/wake the sensor, and configure:
  * +/-250 deg/s, +/-2 g, DLPF=3 (gyro bandwidth 42 Hz), 100 samples/second.
+ * (imu_init() then lowers the DLPF to 4, 20 Hz, to keep fan vibration out.)
  * Initialization takes about 0.25 seconds. AD0 low -> 0x68; high -> 0x69.
  * WHO_AM_I is 0x68 at EITHER address. One sensor instance is supported.
  */
@@ -404,12 +405,16 @@ bool mpu6050_accel_tilt(const MPU6050Sample *sample, float *roll_deg, float *pit
 static uint32_t last_imu_ms = 0;
 static float last_w = 0;          // previous yaw rate (rad/s), for alpha
 static bool have_last_w = false;
+static float yaw_rate_filt_dps = 0;  // imu_yaw_rate_dps(), smoothed every sample
 
 MPU6050Status imu_init(){
     MPU6050Status result = mpu6050_init();
     if (result == MPU6050_OK) result = mpu6050_set_gyro_range(MPU6050_GYRO_250_DPS);
     if (result == MPU6050_OK) result = mpu6050_set_accel_range(MPU6050_ACCEL_2G);
-    if (result == MPU6050_OK) result = mpu6050_set_sample_rate(3, 9);
+    // DLPF 4: 20 Hz gyro / 21 Hz accel bandwidth, ~8.5 ms delay. Filters fan
+    // vibration inside the sensor, before sampling, where it can't alias.
+    // 1000 / (1 + 9) = 100 samples/s
+    if (result == MPU6050_OK) result = mpu6050_set_sample_rate(4, 9);
     if (result == MPU6050_OK) {
         _delay_ms(2000);
         result = mpu6050_calibrate_gyro(500);
@@ -433,6 +438,7 @@ MPU6050Status imu_init(){
     // First imu_read() measures dt from here
     last_imu_ms = timer_millis();
     have_last_w = false;
+    yaw_rate_filt_dps = 0;
     return result;
 }
 
@@ -456,6 +462,7 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
             if (have_last_w && *p_dt > 0) alpha = (w - last_w) / *p_dt;
             last_w = w;
             have_last_w = true;
+            yaw_rate_filt_dps += IMU_RATE_ALPHA * (s.gz_dps - yaw_rate_filt_dps);
             s.ax_g += IMU_OFFSET_X_M * w * w * inv_g;
             s.ay_g -= IMU_OFFSET_X_M * alpha * inv_g;
 
@@ -469,4 +476,8 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
         }
     }
     return ready;
+}
+
+float imu_yaw_rate_dps(){
+    return yaw_rate_filt_dps;
 }

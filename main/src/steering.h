@@ -39,18 +39,18 @@
 // ---- Turning (steer_to_heading) ---------------------------------------------
 #define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
 #define STEER_TURN_MAX_DEG   60.0f    // more deflection than going straight for a tight turn
-// Steer on the heading the craft will have this far ahead (yaw + rate x lead),
-// so it starts unwinding the spin before reaching the target and counter-steers
-// if it's still rotating fast. Higher = brakes earlier. Overshoots: raise it.
-// Stops short and creeps in: lower it
-#define STEER_TURN_LEAD_S    0.4f
+// Damping during the turn is STEER_KD_YAW_RATE above. Overshoots: raise it.
+// Turns too slowly / stops short: lower it, or raise STEER_KP_TURN
 
 // ---- IR validity ------------------------------------------------------------
 // GP2Y0A21 is good for ~10-80 cm. Beyond STEER_IR_MAX_CM the wall is treated
 // as missing. Under 10 cm the sensor's curve folds back and reads far, so
 // don't let the craft get that close to a wall.
+// Keep STEER_IR_MAX_CM well under ~99 cm, the most adc_to_cm() can return
+// (it clamps the ADC value at 80): the FSM spots an opening by the open side
+// reading past this limit, and an opening only reads in the 90s
 #define STEER_IR_MIN_CM      8.0f
-#define STEER_IR_MAX_CM      70.0f
+#define STEER_IR_MAX_CM      85.0f
 
 enum SteerMode {
     STEER_IR = 0,     // both walls visible: IR balance + yaw damping
@@ -67,16 +67,11 @@ void steer_init(float yaw_deg);
 float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
 
 // Turn toward target_yaw_deg (same units and sign as imu_read() yaw) at up
-// to STEER_TURN_MAX_DEG of deflection. Steers on the heading predicted
-// STEER_TURN_LEAD_S ahead, so the craft slows its rotation before the target
-// instead of overshooting. Call at the same fixed period as steer_update().
-// Returns the servo angle set.
+// to STEER_TURN_MAX_DEG of deflection, with the same yaw-rate damping as going
+// straight so the craft slows its rotation before the target. Call at the
+// same fixed period as steer_update(). Returns the servo angle set.
 float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms);
 
 SteerMode steer_mode();
-
-// CCW-positive yaw rate (deg/s) from the last steer_update() /
-// steer_to_heading() call
-float steer_yaw_rate();
 
 #endif
