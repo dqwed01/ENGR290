@@ -26,7 +26,8 @@
  */
 
 // ---- Thrust ---------------------------------------------------------------
-#define FSM_MOVE_THRUST_PERCENT  60
+#define FSM_MOVE_THRUST_PERCENT  45   // run3 at 60: reached the top too fast, hit the top wall
+                                      // during the turn and wedged in the corner
 #define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
 
 // ---- Turn condition (Move -> Turn) ---------------------------------------
