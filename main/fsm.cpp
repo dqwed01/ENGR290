@@ -32,6 +32,10 @@ static bool ir_valid(float cm){
 static bool ir_open(float side_cm, float other_cm){
     if (!ir_valid(other_cm)) return false;
     if (side_cm > STEER_IR_MAX_CM) return true;
+    // Pressed against a wall, the ratio means nothing: in run1 the craft sat
+    // at 9 cm from one wall and 24 from the other, and 24 >= 2 x 9 started a
+    // false turn. A real opening still reads past STEER_IR_MAX_CM above.
+    if (other_cm < FSM_RATIO_MIN_WALL_CM) return false;
     return ir_valid(side_cm) && side_cm >= FSM_TURN_RATIO * other_cm;
 }
 

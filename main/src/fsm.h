@@ -30,6 +30,7 @@
 // ---- Turn condition (Move -> Turn) ---------------------------------------
 #define FSM_TURN_RATIO        2.0f    // open side reads >= this x the other side...
                                       // ...or past STEER_IR_MAX_CM while the other is valid
+#define FSM_RATIO_MIN_WALL_CM 15.0f   // ratio rule ignored when the near wall is closer than this
 #define FSM_CONFIRM_MS        100UL   // condition must hold this long (filters noise)
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
 #define FSM_TURN_DELAY_MS     50UL   // keep going straight this long into the opening before turning
