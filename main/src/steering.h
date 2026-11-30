@@ -35,6 +35,10 @@
 #define STEER_KD_YAW_RATE    0.25f    // servo deg per deg/s of yaw rate
 #define STEER_KP_HEADING     1.0f     // servo deg per deg of yaw error (fallback mode)
 #define STEER_MAX_DEG        35.0f    // deflection limit, keeps most thrust pointing forward
+// IR balance only works roughly lined up with the corridor. Further than this
+// off the leg's heading (steer_init()), steer back to that heading instead.
+// run3 left a bad turn 35 deg off, and IR balance steered it back the way it came
+#define STEER_IR_MAX_OFF_DEG 20.0f
 
 // ---- Turning (steer_to_heading) ---------------------------------------------
 #define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
@@ -57,11 +61,12 @@
 
 enum SteerMode {
     STEER_IR = 0,     // both walls visible: IR balance + yaw damping
-    STEER_HEADING     // a wall is missing: hold last good yaw
+    STEER_HEADING     // a wall is missing: hold last good yaw. Or off the
+                      // leg's heading: steer back to it
 };
 
 // Call once after hovercraft_init(). Centers the servo (plus trim) and uses
-// yaw_deg as the initial heading to hold.
+// yaw_deg as the initial heading to hold and as the leg's heading.
 void steer_init(float yaw_deg);
 
 // Call at a fixed period (e.g. every 20 ms). ir_left_cm / ir_right_cm come

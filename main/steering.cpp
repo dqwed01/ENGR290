@@ -1,6 +1,7 @@
 #include <avr/io.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 
 #include "src/pins.h"
 #include "src/servo.h"
@@ -23,6 +24,7 @@
  */
 
 static float held_yaw = 0;        // heading to hold in STEER_HEADING mode
+static float leg_yaw = 0;         // heading of this leg, from steer_init()
 static SteerMode mode = STEER_IR;
 
 static bool ir_valid(float cm){
@@ -50,6 +52,7 @@ static float apply(float turn_right, float limit_deg){
 
 void steer_init(float yaw_deg){
     held_yaw = STEER_YAW_SIGN * yaw_deg;
+    leg_yaw = held_yaw;
     mode = STEER_IR;
     servo_set_angle(STEER_TRIM_DEG);
 }
@@ -61,7 +64,12 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
     (void)now_ms;
     float turn_right = STEER_KD_YAW_RATE * yaw_rate_ccw();
 
-    if (ir_valid(ir_left_cm) && ir_valid(ir_right_cm)) {
+    if (fabsf(yaw_ccw - leg_yaw) > STEER_IR_MAX_OFF_DEG) {
+        // Too crooked for IR balance to mean anything: steer back to the leg
+        mode = STEER_HEADING;
+        held_yaw = leg_yaw;
+        turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
+    } else if (ir_valid(ir_left_cm) && ir_valid(ir_right_cm)) {
         mode = STEER_IR;
         // > 0 when the nose points left or the craft sits closer to the
         // left wall: both need a right turn.
