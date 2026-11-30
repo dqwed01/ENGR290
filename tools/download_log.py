@@ -45,9 +45,9 @@ def main():
             while True:
                 line = read_line(port, deadline)
                 print("  " + line, file=sys.stderr)
-                if line.startswith("log: recording"):
-                    sys.exit("The log was armed, so the board started a new recording. "
-                             "Nothing to download.")
+                if line.startswith("log: armed"):
+                    sys.exit("The log is armed and empty (it records from the next fan "
+                             "power-up), so there's nothing to download.")
                 if line.startswith(PROMPT):
                     break
         except TimeoutError:

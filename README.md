@@ -21,10 +21,10 @@ The build warns about combinations that don't work well, such as blocking prints
 
 ## On-device logging
 
-During a run the hovercraft logs yaw, ax/ay/az, both IR distances, and the ultrasonic distance to the Nano's internal EEPROM. The log holds 145 samples, one every `LOG_PERIOD_MS` (400 ms, so about 58 s) in [main/src/logger.h](main/src/logger.h). Roll and pitch aren't stored because they can be calculated from the logged acceleration. Logging is turned on by `#define EEPROM_LOG` in [main/src/global.h](main/src/global.h). Comment it out and the board boots straight into the main loop with no prompt.
+During a run the hovercraft logs the servo angle, yaw and both IR distances (what the steering and turning use) to the Nano's internal EEPROM. The log holds 254 samples spread over `LOG_DURATION_MS` from fan power-up (15 s, so one every 60 ms) in [main/src/logger.h](main/src/logger.h). Acceleration isn't logged; stream it with `IMU_STREAM`. Logging is turned on by `#define EEPROM_LOG` in [main/src/global.h](main/src/global.h). Comment it out and the board boots straight into the main loop with no prompt.
 
 1. **Arm:** connect USB, open the Serial Monitor at 9600 baud, and send `e` at the `log:` boot prompt. Old data is kept until you do this.
-2. **Run:** unplug USB and power up on battery. An armed log starts recording at boot and stops when it's full or the power goes off.
+2. **Run:** unplug USB and power up on battery. An armed log starts recording when the fans power up (`COURSE_TEST`; at boot in sensor mode) and stops after 15 s or when the power goes off. Plugging in USB on its own doesn't use up an armed log, but with `COURSE_TEST` the fans still start 3 s after boot.
 3. **Download:** plug USB back in, open the Serial Monitor, and send `d` within 5 s of the prompt. Or run
    `python3 tools/download_log.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`; add `--arm` to set up the next run).
 
@@ -47,4 +47,4 @@ Sending never blocks the main loop, but the loop must keep spinning (no `_delay_
 - **Record:** close the Serial Monitor/Plotter, then run
   `python3 tools/stream_sensors.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`). The CSV columns match the enabled sensors. Ctrl+C stops and saves. Opening the port resets the board, so keep it still for the ~4.5 s gyro calibration.
 
-The stream is independent of `EEPROM_LOG`, which always logs every sensor. The stream needs the cable plugged in, so it's for bench and tethered tests.
+The stream is independent of `EEPROM_LOG`, which always logs the same fields. The stream needs the cable plugged in, so it's for bench and tethered tests.

@@ -22,22 +22,21 @@ constexpr uint16_t ADDR_COUNT   = 5;  // uint8: one byte, so it updates atomical
 constexpr uint16_t ADDR_RECORDS = 8;
 
 constexpr uint8_t MAGIC   = 0xA5;
-constexpr uint8_t VERSION = 1;
+constexpr uint8_t VERSION = 3;  // 3: servo, yaw, ir1, ir2; recording starts with the fans
 
-// Record: yaw, ax, ay, az, ir1, ir2, us (one byte each)
-constexpr uint8_t  RECORD_SIZE = 7;
+// Record: servo, yaw, ir1, ir2 (one byte each)
+constexpr uint8_t  RECORD_SIZE = 4;
 constexpr uint16_t CAPACITY = (E2END + 1 - ADDR_RECORDS) / RECORD_SIZE;
 static_assert(CAPACITY <= 255, "record count is stored in one byte");
+static_assert(LOG_SAMPLES <= CAPACITY, "LOG_SAMPLES doesn't fit in the EEPROM");
 
 // Encodings
 constexpr float YAW_LSB_DEG  = 360.0f / 256.0f; // uint8, wraps around 360 deg
-constexpr float ACCEL_LSB_G  = 1.0f / 64.0f;    // int8, +/-2 g (the IMU's range)
-constexpr float US_LSB_CM    = 0.5f;            // uint8, 0..127 cm
-constexpr uint8_t NO_READING = 0xFF;            // IR/US byte for a failed read
+constexpr uint8_t NO_READING = 0xFF;            // IR byte for a failed read
 
 enum LogState : uint8_t {
     STATE_IDLE      = 0, // Holds a previous log (or none). Never written to.
-    STATE_ARMED     = 1, // Erased; recording starts at the next boot.
+    STATE_ARMED     = 1, // Erased; recording starts at the next fan power-up.
     STATE_RECORDING = 2, // Recording, or the power went off mid-run.
     STATE_FULL      = 3
 };
@@ -103,8 +102,8 @@ uint8_t encode_yaw(float deg) {
     return static_cast<uint8_t>(round_to_int(wrapped / YAW_LSB_DEG)); // 256 wraps to 0
 }
 
-int8_t encode_accel(float g) {
-    int16_t v = round_to_int(g / ACCEL_LSB_G);
+int8_t encode_servo(float deg) {  // 1 deg per LSB; the servo stays within +/-80
+    int16_t v = round_to_int(deg);
     if (v > 127) v = 127;
     if (v < -128) v = -128;
     return static_cast<int8_t>(v);
@@ -126,7 +125,7 @@ void print_status() {
     uint16_t period = stored_period_ms();
     snprintf(line, sizeof(line),
              "log: %s, %u/%u samples, every %u ms (%lu s)\r\n",
-             STATE_NAMES[state], count, CAPACITY, period,
+             STATE_NAMES[state], count, LOG_SAMPLES, period,
              static_cast<unsigned long>(count) * period / 1000UL);
     UART_transmit(line);
 }
@@ -148,24 +147,21 @@ void dump() {
     snprintf(line, sizeof(line), "# hovercraft log v%u, state=%s, samples=%u, period_ms=%u\r\n",
              VERSION, STATE_NAMES[state], count, period);
     UART_transmit(line);
-    UART_transmit("t_ms,yaw_deg,ax_g,ay_g,az_g,ir1_cm,ir2_cm,us_cm\r\n");
+    UART_transmit("t_ms,servo_deg,yaw_deg,ir1_cm,ir2_cm\r\n");
 
     for (uint8_t i = 0; i < count; ++i) {
         uint16_t addr = ADDR_RECORDS + static_cast<uint16_t>(i) * RECORD_SIZE;
         uint8_t r[RECORD_SIZE];
         for (uint8_t b = 0; b < RECORD_SIZE; ++b) r[b] = read_byte(addr + b);
 
-        float yaw = r[0] * YAW_LSB_DEG;
+        float yaw = r[1] * YAW_LSB_DEG;
         if (yaw > 180.0f) yaw -= 360.0f;
 
         snprintf(line, sizeof(line), "%lu", static_cast<unsigned long>(i) * period);
+        append_field(line, static_cast<int8_t>(r[0]), 0);
         append_field(line, yaw, 1);
-        append_field(line, static_cast<int8_t>(r[1]) * ACCEL_LSB_G, 3);
-        append_field(line, static_cast<int8_t>(r[2]) * ACCEL_LSB_G, 3);
-        append_field(line, static_cast<int8_t>(r[3]) * ACCEL_LSB_G, 3);
-        append_field(line, r[4], 0, r[4] != NO_READING);
-        append_field(line, r[5], 0, r[5] != NO_READING);
-        append_field(line, r[6] * US_LSB_CM, 1, r[6] != NO_READING);
+        append_field(line, r[2], 0, r[2] != NO_READING);
+        append_field(line, r[3], 0, r[3] != NO_READING);
         strcat(line, "\r\n");
         UART_transmit(line);
     }
@@ -181,7 +177,7 @@ void arm() {
     update_byte(ADDR_STATE, STATE_ARMED);
     count = 0;
     state = STATE_ARMED;
-    UART_transmit("log: erased and armed. Power-cycle onto battery to record, or q to record now.\r\n");
+    UART_transmit("log: erased and armed. Recording starts when the fans power up (q to continue now).\r\n");
 }
 
 void command_prompt() {
@@ -227,12 +223,17 @@ void logger_init() {
     if (state != STATE_ARMED) command_prompt();
 
     if (state == STATE_ARMED) {
-        update_byte(ADDR_STATE, STATE_RECORDING);
-        state = STATE_RECORDING;
-        UART_transmit("log: recording\r\n");
-        // First sample is taken on the first logger_update()
-        last_log_ms = timer_millis() - LOG_PERIOD_MS;
+        UART_transmit("log: armed, recording starts when the fans power up\r\n");
     }
+}
+
+void logger_start(uint32_t now) {
+    if (state != STATE_ARMED) return;
+    // Queued like a record byte, so the main loop doesn't wait ~3.4 ms on it
+    queue_write(ADDR_STATE, STATE_RECORDING);
+    state = STATE_RECORDING;
+    // First sample is taken on the next logger_update()
+    last_log_ms = now - LOG_PERIOD_MS;
 }
 
 void logger_update(uint32_t now, const LogSample* s) {
@@ -245,17 +246,15 @@ void logger_update(uint32_t now, const LogSample* s) {
     last_log_ms += LOG_PERIOD_MS;
 
     uint16_t addr = ADDR_RECORDS + static_cast<uint16_t>(count) * RECORD_SIZE;
-    queue_write(addr + 0, encode_yaw(s->yaw_deg));
-    queue_write(addr + 1, static_cast<uint8_t>(encode_accel(s->ax_g)));
-    queue_write(addr + 2, static_cast<uint8_t>(encode_accel(s->ay_g)));
-    queue_write(addr + 3, static_cast<uint8_t>(encode_accel(s->az_g)));
-    queue_write(addr + 4, encode_distance(s->ir1_cm, 1.0f));
-    queue_write(addr + 5, encode_distance(s->ir2_cm, 1.0f));
-    queue_write(addr + 6, encode_distance(s->us_cm, US_LSB_CM));
+    queue_write(addr + 0, static_cast<uint8_t>(encode_servo(s->servo_deg)));
+    queue_write(addr + 1, encode_yaw(s->yaw_deg));
+    queue_write(addr + 2, encode_distance(s->ir1_cm, 1.0f));
+    queue_write(addr + 3, encode_distance(s->ir2_cm, 1.0f));
     count++;
     queue_write(ADDR_COUNT, count);
 
-    if (count >= CAPACITY) {
+    // LOG_SAMPLES samples span LOG_DURATION_MS
+    if (count >= LOG_SAMPLES) {
         queue_write(ADDR_STATE, STATE_FULL);
         state = STATE_FULL;
     }

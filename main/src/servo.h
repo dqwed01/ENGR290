@@ -9,5 +9,6 @@
 
 void servo_init(void);
 void servo_set_angle(float angle);   // -SERVO_MAX_ANGLE to +SERVO_MAX_ANGLE
+float servo_get_angle(void);         // last angle set, after clamping
 
 #endif

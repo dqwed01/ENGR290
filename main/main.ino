@@ -56,7 +56,7 @@ int main(){
     logger_init();  // EEPROM_LOG only: waits at the download prompt if the log isn't armed
     uart_report_init();
 
-    LogSample sample = {0, 0, 0, 0, -1, -1, -1};
+    LogSample sample = {0, 0, 0, 0, -1, -1, -1, 0};
     float roll = 0, pitch = 0, dt = 0;
     servo_set_angle(STEER_TRIM_DEG);
 
@@ -66,6 +66,7 @@ int main(){
     uint32_t last_servo_ms = 0;
     #else
     uint32_t last_distance_ms = timer_millis() - DISTANCE_READ_MS;
+    logger_start(timer_millis());  // no fans in sensor mode: record from boot
     #endif
 
     while(1) {
@@ -82,6 +83,7 @@ int main(){
             if ((uint32_t)(now - phase_start_ms) >= START_DELAY_MS) {
                 pwm_set_duty(&OCR0A, 255, LIFT_DUTY_PERCENT);    // lift fan
                 fsm_init(sample.yaw_deg, now);  // thrust on, holds the starting heading
+                logger_start(now);  // EEPROM_LOG: an armed log records from here
                 phase = RUNNING;
                 phase_start_ms = now;
                 last_servo_ms = now;
@@ -117,6 +119,7 @@ int main(){
         }
         #endif
 
+        sample.servo_deg = servo_get_angle();
         uart_report_update(now, &sample, roll, pitch);  // *_STREAM sections only, never blocks
         logger_update(now, &sample);  // EEPROM_LOG only, empty otherwise
     }
