@@ -105,7 +105,11 @@ static void enter(FsmState next, uint32_t now_ms){
         set_thrust(FSM_TURN_THRUST_PERCENT);
         break;
     case FSM_ALIGN:
+        // The 180 is done: back to the straight-line settings. Align used to
+        // keep the turn thrust until Move, pushing the craft at the walls
+        // while it settled
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // reduced lift lasts through the turn
+        set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
     default:
         break;
