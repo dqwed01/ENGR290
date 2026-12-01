@@ -10,17 +10,16 @@
  *
  * Move: go straight with steer_update(). Turn condition: one IR reading
  *   >> the other for FSM_CONFIRM_MS. The open side is the turn direction.
- * Turn: the course's U-turn is two 90 deg bends back to back. One continuous
- *   180 (the first version) spun almost in place: in run1 (2nd) it stopped
- *   at 180 within 2 deg, but on top of the divider tip instead of in the
- *   return channel. So Turn crosses over between the bends:
+ * Turn: the course's U-turn is two 90 deg bends back to back, done as one
+ *   continuous rotation. A split version (rotate to 90, hold it to slide
+ *   across, rotate to 180) was tried after run1 (2nd) and dropped: turning
+ *   to 90 eased the fan back ~50 deg early and stalled the spin.
  *   APPROACH  hold the heading for FSM_TURN_DELAY_MS so the craft is into
  *             the opening before it turns
- *   TURN_1    rotate to entry heading +/-90
- *   CROSS     hold +/-90 for FSM_CROSS_MS: slide across the top to the
- *             return channel
- *   TURN_2    rotate to entry heading +/-180
- *   ALIGN     move condition: yaw ~ 180 turned (TURN_2 done) and IRx ~ IRy
+ *   TURN      rotate straight to entry heading +/-180. The servo stays at
+ *             full deflection until the yaw-rate damping eases it off
+ *             approaching 180
+ *   ALIGN     move condition: yaw ~ 180 turned (TURN done) and IRx ~ IRy
  * Every Turn stage has a timeout that moves on to the next stage, so a
  * missed reading can't leave the craft spinning in place.
  */
@@ -41,22 +40,17 @@
 #define FSM_TURN_DELAY_MS     10UL   // keep going straight this long into the opening before turning
 
 // ---- Turn stages ------------------------------------------------------------
-#define FSM_TURN_DONE_DEG     15.0f   // a half turn is done once within this of +/-90 or +/-180...
-#define FSM_TURN_DONE_RATE    40.0f   // ...and, for TURN_2 only, spinning slower than this (deg/s). In
-                                      // run1 the turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it.
-                                      // TURN_1 doesn't wait to slow down: CROSS holds +/-90 and damps it
-#define FSM_TURN_TIMEOUT_MS   5000UL  // per half turn
-#define FSM_CROSS_MS          300UL   // starting guess. Ends on the divider tip again: raise.
-                                      // Hits the far wall before turning down: lower
+#define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
+#define FSM_TURN_DONE_RATE    40.0f   // ...and spinning slower than this (deg/s). In run1 the
+                                      // turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it
+#define FSM_TURN_TIMEOUT_MS   5000UL
 #define FSM_ALIGN_RATIO       1.5f    // move condition: larger IR / smaller IR below this
 #define FSM_ALIGN_TIMEOUT_MS  1000UL
 
 enum FsmState {
     FSM_MOVE = 0,
     FSM_APPROACH,
-    FSM_TURN_1,
-    FSM_CROSS,
-    FSM_TURN_2,
+    FSM_TURN,
     FSM_ALIGN
 };
 

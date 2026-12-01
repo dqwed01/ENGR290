@@ -14,7 +14,6 @@ static uint32_t state_start_ms = 0;
 static uint32_t cond_since_ms = 0;  // when the exit condition became true, 0 = not true
 static float move_heading = 0;      // smoothed yaw while going straight
 static float turn_target = 0;       // heading of the next leg (entry +/-180)
-static float cross_target = 0;      // heading across the top (entry +/-90)
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
 
 // Per 20 ms tick: ~0.4 s time constant, averages out the steering's wobble
@@ -81,7 +80,7 @@ static void enter(FsmState next, uint32_t now_ms){
         move_heading = turn_target;
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
-    case FSM_TURN_1:
+    case FSM_TURN:
         set_thrust(FSM_TURN_THRUST_PERCENT);
         break;
     default:
@@ -115,8 +114,7 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             turn_dir = left_open ? +1 : -1;
             // Measured from the smoothed heading so the steering's wobble at
             // the moment of the turn doesn't skew the 180
-            turn_target  = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;
-            cross_target = move_heading + turn_dir *  90.0f * STEER_YAW_SIGN;
+            turn_target = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;
             enter(FSM_APPROACH, now_ms);
         }
         break;
@@ -127,24 +125,11 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         // the opening early
         steer_to_heading(move_heading, yaw_deg, now_ms);
         if (timed_out(now_ms, FSM_TURN_DELAY_MS))
-            enter(FSM_TURN_1, now_ms);
+            enter(FSM_TURN, now_ms);
         break;
 
-    case FSM_TURN_1:
-        steer_to_heading(cross_target, yaw_deg, now_ms);
-        if (heading_reached(cross_target, yaw_deg) || timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
-            enter(FSM_CROSS, now_ms);
-        break;
-
-    case FSM_CROSS:
-        // Pointed across the top: the thrust slides the craft over to the
-        // return channel. Spinning in place doesn't move it sideways
-        steer_to_heading(cross_target, yaw_deg, now_ms);
-        if (timed_out(now_ms, FSM_CROSS_MS))
-            enter(FSM_TURN_2, now_ms);
-        break;
-
-    case FSM_TURN_2:
+    case FSM_TURN:
+        // Both 90 deg bends in one rotation: no stop at 90 in between
         steer_to_heading(turn_target, yaw_deg, now_ms);
         if ((heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
             timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
