@@ -42,12 +42,19 @@
 
 // ---- Turning (steer_to_heading) ---------------------------------------------
 #define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
-#define STEER_TURN_MAX_DEG   60.0f    // more deflection than going straight for a tight turn
+// The fan is at the front, so its push leads the heading by this angle. Over a
+// 180 that sends the craft sideways (toward the turn) by ~2cos(angle) and back
+// down the course by ~2sin(angle): 60 deg -> 1.00 / 1.73, 75 -> 0.52 / 1.93.
+// run8 at 60: the tail hit the outer top corner (drifted too far over).
+// The servo allows SERVO_MAX_ANGLE (80)
+#define STEER_TURN_MAX_DEG   75.0f    // more deflection than going straight for a tight turn
 // The servo reverses when STEER_KD_TURN / STEER_KP_TURN x rate from the target
-// (0.4 s of rotation: 80 deg at 200 deg/s). run1.csv needed ~90 deg to stop
-// from 200 deg/s, which 0.25 (the straight-line damping) only gave ~33 deg.
+// (0.8 s of rotation: 200 deg at 250 deg/s). run7 (100 % turn thrust, 122 Hz
+// PWM) spun at ~250 deg/s and full reverse stopped it at only ~270 deg/s^2,
+// ~0.2 s after the servo moved: at 0.6 it overshot ~100 deg. A model fitted
+// to run7 gives ~100 deg at 0.6, ~9 deg at 1.1, ~2 deg at 1.2.
 // Overshoots: raise it. Stops short and creeps in: lower it
-#define STEER_KD_TURN        0.6f     // servo deg per deg/s of yaw rate, in turns
+#define STEER_KD_TURN        1.2f     // servo deg per deg/s of yaw rate, in turns
 
 // ---- IR validity ------------------------------------------------------------
 // GP2Y0A21 is good for ~10-80 cm. Beyond STEER_IR_MAX_CM the wall is treated
