@@ -27,12 +27,13 @@
 
 // ---- Lift fan during the turn ------------------------------------------------
 #define FSM_REGULAR_LIFT_PERCENT  80
-#define FSM_APPROACH_LIFT_PERCENT  80 // Reduce lift to slow down
+#define FSM_APPROACH_LIFT_PERCENT  60 // Reduce lift to slow down
 
 // ---- Thrust ---------------------------------------------------------------
-#define FSM_MOVE_THRUST_PERCENT  50   // run3 at 60: reached the top too fast, hit the top wall
-                                      // during the turn and wedged in the corner
-#define FSM_TURN_THRUST_PERCENT  100   // lower = slower into the bend, but less turning force
+#define FSM_MOVE_THRUST_PERCENT  50   // lower = slower into the turn: less upward drift into the
+                                      // top wall, and lower when the braking half of the turn
+                                      // pushes up and over into the outer corner
+#define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
 
 // ---- Turn condition (Move -> Turn) ---------------------------------------
 // An opening is either:
