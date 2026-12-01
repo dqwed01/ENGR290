@@ -93,7 +93,9 @@ void timer_init(){
     TCCR0B = 0;
 
     // WGM02:00 = 001: Phase Correct PWM with TOP = 0xFF
-    // 16 MHz / (255*2) = 31.4 kHz, close to the 25 kHz we want.
+    // 16 MHz / 256 / (255*2) = 122 Hz. Chosen because 31.4kHz doesn't work.
+    // I suspect there's some input capacitance on the fans that smoothens out the higher frequencies.
+    // The result is that 31.4kHz PWM doesn't give much difference between 60 and 80% duty.
     // Non-inverting on PD6 (OC0A) and PD5 (OC0B)
     TCCR0A = (1 << COM0A1) | (1 << COM0B1) | (1 << WGM00);
 
@@ -102,6 +104,6 @@ void timer_init(){
     // No Timer0 interrupts
     TIMSK0 = 0;
 
-    // Timer0 Prescaler of 1
-    TCCR0B = (1 << CS00);
+    // Timer0 prescaler of 256
+    TCCR0B = (1 << CS02);
 }
