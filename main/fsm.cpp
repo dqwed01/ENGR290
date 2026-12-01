@@ -132,11 +132,17 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     }
 
     case FSM_APPROACH:
+        // Delay over: start the turn this tick. Steering back to
+        // move_heading first was a one-tick kick the wrong way just before
+        // the turn (servo -6 to -18 in run1/3/4)
+        if (timed_out(now_ms, FSM_TURN_DELAY_MS)) {
+            enter(FSM_TURN, now_ms);
+            steer_to_heading(turn_target, yaw_deg, now_ms);
+            break;
+        }
         // Heading only: with one wall gone, IR balance would pull toward
         // the opening early
         steer_to_heading(move_heading, yaw_deg, now_ms);
-        if (timed_out(now_ms, FSM_TURN_DELAY_MS))
-            enter(FSM_TURN, now_ms);
         break;
 
     case FSM_TURN:

@@ -39,9 +39,9 @@
 #define FSM_RATIO_MIN_WALL_CM 15.0f   // ratio rule ignored when the near wall is closer than this
 #define FSM_RATIO_MAX_OFF_DEG 20.0f   // ...or when yaw is more than this off the leg's heading. Crooked,
                                       // one IR reads long: run1 (2nd) fired a false turn at 46 vs 20 cm, 38 deg off
-#define FSM_CONFIRM_MS        100UL   // condition must hold this long (filters noise)
+#define FSM_CONFIRM_MS        40UL   // condition must hold this long (filters noise)
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
-#define FSM_TURN_DELAY_MS     10UL   // keep going straight this long into the opening before turning
+#define FSM_TURN_DELAY_MS     0UL   // keep going straight this long into the opening before turning
 
 // ---- Turn stages ------------------------------------------------------------
 #define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
