@@ -23,6 +23,10 @@ static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
 }
 
+static void set_lift(uint8_t percent){
+    pwm_set_duty(&OCR0A, 255, percent);  // lift fan
+}
+
 static bool ir_valid(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
 }
@@ -78,10 +82,17 @@ static void enter(FsmState next, uint32_t now_ms){
         // soon as both walls are in range
         steer_init(turn_target);
         move_heading = turn_target;
+        set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
+        break;
+    case FSM_APPROACH:
+        set_lift(FSM_APPROACH_LIFT_PERCENT);  // reduce lift to slow down
         break;
     case FSM_TURN:
         set_thrust(FSM_TURN_THRUST_PERCENT);
+        break;
+    case FSM_ALIGN:
+        set_lift(FSM_REGULAR_LIFT_PERCENT);  // reduced lift lasts through the turn
         break;
     default:
         break;

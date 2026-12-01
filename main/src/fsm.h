@@ -24,10 +24,14 @@
  * missed reading can't leave the craft spinning in place.
  */
 
+// ---- Lift fan during the turn ------------------------------------------------
+#define FSM_REGULAR_LIFT_PERCENT  80
+#define FSM_APPROACH_LIFT_PERCENT  80 // Reduce lift to slow down
+
 // ---- Thrust ---------------------------------------------------------------
-#define FSM_MOVE_THRUST_PERCENT  45   // run3 at 60: reached the top too fast, hit the top wall
+#define FSM_MOVE_THRUST_PERCENT  50   // run3 at 60: reached the top too fast, hit the top wall
                                       // during the turn and wedged in the corner
-#define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
+#define FSM_TURN_THRUST_PERCENT  100   // lower = slower into the bend, but less turning force
 
 // ---- Turn condition (Move -> Turn) ---------------------------------------
 #define FSM_TURN_RATIO        2.0f    // open side reads >= this x the other side...

@@ -42,7 +42,6 @@
 // ---- Tunable behaviour -----------------------------------------------------
 #ifdef COURSE_TEST
 #define SERVO_UPDATE_MS       20UL     // steering period
-#define LIFT_DUTY_PERCENT     80       // thrust duties are in fsm.h
 #define START_DELAY_MS        3000UL   // after calibration, before the fans spin up
 #define RUN_TIME_MS           20000UL  // fans off and servo centered after this
 
@@ -81,7 +80,6 @@ int main(){
         switch (phase) {
         case WAITING:
             if ((uint32_t)(now - phase_start_ms) >= START_DELAY_MS) {
-                pwm_set_duty(&OCR0A, 255, LIFT_DUTY_PERCENT);    // lift fan
                 fsm_init(sample.yaw_deg, now);  // thrust on, holds the starting heading
                 logger_start(now);  // EEPROM_LOG: an armed log records from here
                 phase = RUNNING;
