@@ -5,8 +5,7 @@
 
 /*
  * Hovercraft FSM from docs/fsm/fsm.plantuml: Move <-> Turn. The bar check
- * (lift fan off) isn't implemented yet, and the lift fan stays at the duty
- * main.ino sets.
+ * (lift fan off) isn't implemented yet. The FSM sets both fans.
  *
  * Move: go straight with steer_update(). Turn condition: an opening on one
  *   side (see FSM_OPEN_SUM_CM) for FSM_CONFIRM_MS. The open side is the
@@ -14,9 +13,9 @@
  * Turn: the course's U-turn is two 90 deg bends back to back, done as one
  *   continuous rotation. A split version (rotate to 90, hold it to slide
  *   across, rotate to 180) was tried after run1 (2nd) and dropped: turning
- *   to 90 eased the fan back ~50 deg early and stalled the spin.
- *   APPROACH  hold the heading for FSM_TURN_DELAY_MS so the craft is into
- *             the opening before it turns
+ *   to 90 eased the fan back ~50 deg early and stalled the spin. The turn
+ *   starts on the tick the opening is confirmed (an earlier Approach stage
+ *   that held the heading first was dropped).
  *   TURN      rotate straight to entry heading +/-180. The servo stays at
  *             full deflection until the yaw-rate damping eases it off
  *             approaching 180
@@ -25,9 +24,9 @@
  * missed reading can't leave the craft spinning in place.
  */
 
-// ---- Lift fan during the turn ------------------------------------------------
-#define FSM_REGULAR_LIFT_PERCENT  80
-#define FSM_APPROACH_LIFT_PERCENT  60 // Reduce lift to slow down
+// ---- Lift fan ---------------------------------------------------------------
+#define FSM_REGULAR_LIFT_PERCENT  80  // Move and Align
+#define FSM_TURN_LIFT_PERCENT     65  // during the turn. Reduce lift to slow down
 
 // ---- Thrust ---------------------------------------------------------------
 #define FSM_MOVE_THRUST_PERCENT  50   // lower = slower into the turn: less upward drift into the
@@ -51,7 +50,6 @@
                                       // 38 deg off; run5: false turn 125 deg off)
 #define FSM_CONFIRM_MS        40UL   // condition must hold this long (filters noise)
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
-#define FSM_TURN_DELAY_MS     0UL   // keep going straight this long into the opening before turning
 
 // ---- Turn stages ------------------------------------------------------------
 #define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
@@ -63,13 +61,12 @@
 
 enum FsmState {
     FSM_MOVE = 0,
-    FSM_APPROACH,
     FSM_TURN,
     FSM_ALIGN
 };
 
-// Start in Move holding yaw_deg. Sets the thrust fan; the lift fan is the
-// caller's. Call after hovercraft_init(), once the run starts.
+// Start in Move holding yaw_deg. Sets both fans. Call after
+// hovercraft_init(), once the run starts.
 void fsm_init(float yaw_deg, uint32_t now_ms);
 
 // Call at a fixed period (SERVO_UPDATE_MS) with fresh IR readings from

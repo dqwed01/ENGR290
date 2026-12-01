@@ -1,7 +1,7 @@
 ' Hovercraft FSM — matches main/fsm.cpp (constants in main/src/fsm.h).
-' Move and Turn are composite states. Turn's substates are FSM_APPROACH,
-' FSM_TURN and FSM_ALIGN in the code; each one has a timeout so a missed
-' reading can't leave the craft spinning in place.
+' Move and Turn are composite states. Turn's substates are FSM_TURN and
+' FSM_ALIGN in the code; each one has a timeout so a missed reading can't
+' leave the craft spinning in place.
 ' The bar check (lift fan off) is planned but not implemented yet.
 
 @startuml fsm
@@ -43,12 +43,10 @@ state Move #E3F2FD {
 }
 
 state Turn #FFF3E0 {
-  state "Approach" as T_Approach : hold the entry heading\n(heading only, no IR)
   state "Rotate" as T_Rotate : steer_to_heading(entry ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Align" as T_Align : hold entry ±180°
 
-  [*] -down-> T_Approach
-  T_Approach -down-> T_Rotate : after FSM_TURN_DELAY_MS
+  [*] -down-> T_Rotate
   T_Rotate -down-> T_Align : within 15° of ±180°\nand |rate| < 40°/s\n(or 5 s timeout)
   T_Align -down-> [*] : **move cond**\nlarger IR < 1.5 × smaller\nfor 40 ms\n(or 1 s timeout)
 }

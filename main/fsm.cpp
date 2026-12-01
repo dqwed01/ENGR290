@@ -98,10 +98,8 @@ static void enter(FsmState next, uint32_t now_ms){
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
-    case FSM_APPROACH:
-        set_lift(FSM_APPROACH_LIFT_PERCENT);  // reduce lift to slow down
-        break;
     case FSM_TURN:
+        set_lift(FSM_TURN_LIFT_PERCENT);
         set_thrust(FSM_TURN_THRUST_PERCENT);
         break;
     case FSM_ALIGN:
@@ -143,24 +141,11 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             // Measured from the smoothed heading so the steering's wobble at
             // the moment of the turn doesn't skew the 180
             turn_target = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;
-            enter(FSM_APPROACH, now_ms);
+            enter(FSM_TURN, now_ms);
+            steer_to_heading(turn_target, yaw_deg, now_ms);  // full deflection this tick
         }
         break;
     }
-
-    case FSM_APPROACH:
-        // Delay over: start the turn this tick. Steering back to
-        // move_heading first was a one-tick kick the wrong way just before
-        // the turn (servo -6 to -18 in run1/3/4)
-        if (timed_out(now_ms, FSM_TURN_DELAY_MS)) {
-            enter(FSM_TURN, now_ms);
-            steer_to_heading(turn_target, yaw_deg, now_ms);
-            break;
-        }
-        // Heading only: with one wall gone, IR balance would pull toward
-        // the opening early
-        steer_to_heading(move_heading, yaw_deg, now_ms);
-        break;
 
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between
