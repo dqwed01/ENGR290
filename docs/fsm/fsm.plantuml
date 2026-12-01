@@ -1,7 +1,7 @@
 ' Hovercraft FSM — matches main/fsm.cpp (constants in main/src/fsm.h).
 ' Move and Turn are composite states. Turn's substates are FSM_APPROACH,
-' FSM_TURN_1, FSM_CROSS, FSM_TURN_2 and FSM_ALIGN in the code; each one has
-' a timeout so a missed reading can't leave the craft spinning in place.
+' FSM_TURN and FSM_ALIGN in the code; each one has a timeout so a missed
+' reading can't leave the craft spinning in place.
 ' The bar check (lift fan off) is planned but not implemented yet.
 
 @startuml fsm
@@ -30,7 +30,7 @@ skinparam state {
 state Move #E3F2FD {
   state BarCheck <<choice>>
   state "Lift fan off\n//(not implemented)//" as LiftOff #EEEEEE
-  state "Go straight" as M_Steer : steer_update():\nIR balance + yaw damping\nthrust 60 %
+  state "Go straight" as M_Steer : steer_update():\nIR balance + yaw damping\nthrust FSM_MOVE_THRUST_PERCENT
   state TurnCheck <<choice>>
 
   [*] -down-> BarCheck : bar?
@@ -44,20 +44,16 @@ state Move #E3F2FD {
 
 state Turn #FFF3E0 {
   state "Approach" as T_Approach : hold the entry heading\n(heading only, no IR)
-  state "Turn 1" as T_Turn1 : steer_to_heading(entry ±90°)\nP + yaw-rate damping\nthrust 60 %
-  state "Cross" as T_Cross : hold entry ±90°\nslide over to the return channel
-  state "Turn 2" as T_Turn2 : steer_to_heading(entry ±180°)
+  state "Rotate" as T_Rotate : steer_to_heading(entry ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Align" as T_Align : hold entry ±180°
 
   [*] -down-> T_Approach
-  T_Approach -down-> T_Turn1 : after FSM_TURN_DELAY_MS
-  T_Turn1 -down-> T_Cross : within 15° of ±90°\n(or 5 s timeout)
-  T_Cross -down-> T_Turn2 : after FSM_CROSS_MS
-  T_Turn2 -down-> T_Align : within 15° of ±180°\nand |rate| < 40°/s\n(or 5 s timeout)
-  T_Align -down-> [*] : **move cond**\nlarger IR < 1.5 × smaller\nfor 100 ms\n(or 1 s timeout)
+  T_Approach -down-> T_Rotate : after FSM_TURN_DELAY_MS
+  T_Rotate -down-> T_Align : within 15° of ±180°\nand |rate| < 40°/s\n(or 5 s timeout)
+  T_Align -down-> [*] : **move cond**\nlarger IR < 1.5 × smaller\nfor 40 ms\n(or 1 s timeout)
 }
 
-Move -right-> Turn : **turn cond** (after 1.5 s in Move)\none side > 85 cm, or ≥ 2 × the other\n(other ≥ 15 cm, yaw within 20° of the leg), held 100 ms\nopen side = turn direction
+Move -right-> Turn : **turn cond** (after 1.5 s in Move)\nleft + right ≥ 25 cm over its running average,\nor one side > 85 cm (yaw within 20° of the leg),\nheld 40 ms; longer side = turn direction
 Turn -left-> Move : hold the new\nheading
 
 @enduml

@@ -15,6 +15,7 @@ static uint32_t cond_since_ms = 0;  // when the exit condition became true, 0 = 
 static float move_heading = 0;      // smoothed yaw while going straight
 static float turn_target = 0;       // heading of the next leg (entry +/-180)
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
+static float ir_sum_avg = 0;        // running average of left + right in Move, 0 = none yet
 
 // Per 20 ms tick: ~0.4 s time constant, averages out the steering's wobble
 #define MOVE_HEADING_ALPHA 0.05f
@@ -31,18 +32,29 @@ static bool ir_valid(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
 }
 
-// The FSM's "IRx_cm >> IRy_cm": this side is open while the other side
-// still sees a wall. Both sides open (wide area) doesn't count.
-// on_heading: yaw is within FSM_RATIO_MAX_OFF_DEG of the leg's heading.
-static bool ir_open(float side_cm, float other_cm, bool on_heading){
-    if (!ir_valid(other_cm)) return false;
-    if (side_cm > STEER_IR_MAX_CM) return true;
-    // Pressed against a wall, the ratio means nothing: in run1 the craft sat
-    // at 9 cm from one wall and 24 from the other, and 24 >= 2 x 9 started a
-    // false turn. Crooked, one side reads long and the ratio means nothing
-    // either. A real opening still reads past STEER_IR_MAX_CM above.
-    if (other_cm < FSM_RATIO_MIN_WALL_CM || !on_heading) return false;
-    return ir_valid(side_cm) && side_cm >= FSM_TURN_RATIO * other_cm;
+// Learns what left + right reads between two walls. Readings far from the
+// average either way (an opening, or pressed against a wall) are left out,
+// so they can't drag it
+static void track_ir_sum(float left_cm, float right_cm){
+    if (!ir_valid(left_cm) || !ir_valid(right_cm)) return;
+    float sum = left_cm + right_cm;
+    if (ir_sum_avg <= 0) {
+        ir_sum_avg = sum;
+    } else if (fabsf(sum - ir_sum_avg) < FSM_OPEN_SUM_CM) {
+        ir_sum_avg += FSM_SUM_ALPHA * (sum - ir_sum_avg);
+    }
+}
+
+// The FSM's "IRx_cm >> IRy_cm": +1 = opening on the left, -1 = on the
+// right, 0 = none. Both sides open (wide area) doesn't count.
+static int8_t opening_side(float left_cm, float right_cm){
+    bool left_ok = ir_valid(left_cm), right_ok = ir_valid(right_cm);
+    if (left_ok && right_cm > STEER_IR_MAX_CM) return -1;
+    if (right_ok && left_cm > STEER_IR_MAX_CM) return +1;
+    if (left_ok && right_ok && ir_sum_avg > 0 &&
+        left_cm + right_cm > ir_sum_avg + FSM_OPEN_SUM_CM)
+        return right_cm > left_cm ? -1 : +1;
+    return 0;
 }
 
 // The FSM's "IRx_cm ~ IRy_cm"
@@ -82,6 +94,7 @@ static void enter(FsmState next, uint32_t now_ms){
         // soon as both walls are in range
         steer_init(turn_target);
         move_heading = turn_target;
+        ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
@@ -115,14 +128,14 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
         move_heading += MOVE_HEADING_ALPHA * (yaw_deg - move_heading);
+        track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
         if (!timed_out(now_ms, FSM_MOVE_MIN_MS)) break;
         // In Move, turn_target is still the heading of this leg
-        bool on_heading = fabsf(yaw_deg - turn_target) <= FSM_RATIO_MAX_OFF_DEG;
-        bool left_open  = ir_open(ir_left_cm, ir_right_cm, on_heading);
-        bool right_open = ir_open(ir_right_cm, ir_left_cm, on_heading);
-        if (confirmed(left_open || right_open, now_ms)) {
-            turn_dir = left_open ? +1 : -1;
+        bool on_heading = fabsf(yaw_deg - turn_target) <= FSM_OPEN_MAX_OFF_DEG;
+        int8_t side = on_heading ? opening_side(ir_left_cm, ir_right_cm) : 0;
+        if (confirmed(side != 0, now_ms)) {
+            turn_dir = side;
             // Measured from the smoothed heading so the steering's wobble at
             // the moment of the turn doesn't skew the 180
             turn_target = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;

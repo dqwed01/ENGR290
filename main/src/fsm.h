@@ -8,8 +8,9 @@
  * (lift fan off) isn't implemented yet, and the lift fan stays at the duty
  * main.ino sets.
  *
- * Move: go straight with steer_update(). Turn condition: one IR reading
- *   >> the other for FSM_CONFIRM_MS. The open side is the turn direction.
+ * Move: go straight with steer_update(). Turn condition: an opening on one
+ *   side (see FSM_OPEN_SUM_CM) for FSM_CONFIRM_MS. The open side is the
+ *   turn direction.
  * Turn: the course's U-turn is two 90 deg bends back to back, done as one
  *   continuous rotation. A split version (rotate to 90, hold it to slide
  *   across, rotate to 180) was tried after run1 (2nd) and dropped: turning
@@ -34,11 +35,19 @@
 #define FSM_TURN_THRUST_PERCENT  100   // lower = slower into the bend, but less turning force
 
 // ---- Turn condition (Move -> Turn) ---------------------------------------
-#define FSM_TURN_RATIO        2.0f    // open side reads >= this x the other side...
-                                      // ...or past STEER_IR_MAX_CM while the other is valid
-#define FSM_RATIO_MIN_WALL_CM 15.0f   // ratio rule ignored when the near wall is closer than this
-#define FSM_RATIO_MAX_OFF_DEG 20.0f   // ...or when yaw is more than this off the leg's heading. Crooked,
-                                      // one IR reads long: run1 (2nd) fired a false turn at 46 vs 20 cm, 38 deg off
+// An opening is either:
+//  - left + right rising FSM_OPEN_SUM_CM above its running average. Between
+//    two walls the sum barely changes with where the craft sits (drifting
+//    toward one wall shortens one reading and lengthens the other); at the
+//    opening the open side climbs. With the IRs at 55 deg the open side
+//    peaks at only ~76 cm (it sees the top wall), so a ratio or the
+//    STEER_IR_MAX_CM rule alone can miss it. Turns toward the longer side
+//  - or one side past STEER_IR_MAX_CM while the other still sees a wall
+#define FSM_OPEN_SUM_CM       25.0f   // hand test: ~59 cm between walls, ~107 at the opening
+#define FSM_SUM_ALPHA         0.02f   // running average of the sum, per 20 ms tick (~1 s)
+#define FSM_OPEN_MAX_OFF_DEG  20.0f   // ignore both rules when yaw is more than this off the leg's
+                                      // heading: crooked, one IR reads long (run1 2nd: false turn
+                                      // 38 deg off; run5: false turn 125 deg off)
 #define FSM_CONFIRM_MS        40UL   // condition must hold this long (filters noise)
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
 #define FSM_TURN_DELAY_MS     0UL   // keep going straight this long into the opening before turning
