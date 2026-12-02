@@ -8,6 +8,4 @@
 // Serial Plotter output (label:value lines). Turn DEBUGGING off while using it
 // #define LOGGING
 
-extern uint32_t start_ms;
-
 #endif
