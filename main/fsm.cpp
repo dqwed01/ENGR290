@@ -17,6 +17,7 @@ static float move_heading = 0;      // smoothed yaw while going straight
 static float turn_target = 0;       // heading of the next leg (entry +/-180)
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
 static float ir_sum_avg = 0;        // running average of left + right in Move, 0 = none yet
+static uint32_t walls_since_ms = 0; // when both IRs first saw a wall this leg, 0 = not yet
 
 // Per 20 ms tick: ~0.4 s time constant, averages out the steering's wobble
 #define MOVE_HEADING_ALPHA 0.05f
@@ -88,6 +89,7 @@ static void enter(FsmState next, uint32_t now_ms){
         steer_init(turn_target);
         move_heading = turn_target;
         ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
+        walls_since_ms = 0;
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
@@ -134,7 +136,13 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         move_heading += MOVE_HEADING_ALPHA * (yaw_deg - move_heading);
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
-        if (!timed_out(now_ms, FSM_MOVE_MIN_MS)) break;
+        // Only look for an opening once this leg's corridor has been in view
+        // for a while. After a 180 the craft starts in the open area past the
+        // divider tip, where one side reads open (run12: R 99 cm -> a second
+        // turn as soon as FSM_MOVE_MIN_MS ran out)
+        if (walls_since_ms == 0 && ir_valid(ir_left_cm) && ir_valid(ir_right_cm))
+            walls_since_ms = now_ms ? now_ms : 1;
+        if (walls_since_ms == 0 || (uint32_t)(now_ms - walls_since_ms) < FSM_MOVE_MIN_MS) break;
         // In Move, turn_target is still the heading of this leg
         bool on_heading = fabsf(yaw_deg - turn_target) <= FSM_OPEN_MAX_OFF_DEG;
         int8_t side = on_heading ? opening_side(ir_left_cm, ir_right_cm) : 0;

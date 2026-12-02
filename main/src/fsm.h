@@ -58,7 +58,8 @@
                                       // heading: crooked, one IR reads long (run1 2nd: false turn
                                       // 38 deg off; run5: false turn 125 deg off)
 #define FSM_CONFIRM_MS        40UL   // condition must hold this long (filters noise)
-#define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
+#define FSM_MOVE_MIN_MS       1500UL  // no turn until both IRs have been in range this long in
+                                      // the current leg (after a 180 the craft starts in the open)
 
 // ---- Turn stages ------------------------------------------------------------
 #define FSM_BRAKE_MS          750UL   // lift and thrust off at the opening, before rotating.
