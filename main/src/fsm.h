@@ -16,20 +16,26 @@
  *   to 90 eased the fan back ~50 deg early and stalled the spin. The turn
  *   starts on the tick the opening is confirmed (an earlier Approach stage
  *   that held the heading first was dropped).
- *   TURN      rotate straight to entry heading +/-180. The servo stays at
- *             full deflection until the yaw-rate damping eases it off
- *             approaching 180
- *   ALIGN     move condition: yaw ~ 180 turned (TURN done) and IRx ~ IRy
- * Every Turn stage has a timeout that moves on to the next stage, so a
- * missed reading can't leave the craft spinning in place.
+ *   Rotate straight to entry heading +/-180. The servo stays at full
+ *   deflection until the yaw-rate damping eases it off approaching 180.
+ *   Once it will coast the rest of the way (FSM_STOP_COAST_S), or within
+ *   FSM_TURN_DONE_DEG and slower than FSM_TURN_DONE_RATE (or after FSM_TURN_TIMEOUT_MS, so it
+ *   can't spin in place forever) it cuts both fans for FSM_STOP_MS (Stop):
+ *   the craft lands and friction stops it, so the next leg starts from rest
+ *   like the first one. The turn used to launch it down the return leg
+ *   faster than it came in. Then Move. An Align stage in between held the
+ *   heading with the turn's steering (75 deg, strong damping); with the fan
+ *   at the front each correction pulled the craft into the new left wall.
+ *   Move's gentler steering takes over instead, and its IR balance pushes
+ *   off the near wall.
  */
 
 // ---- Lift fan ---------------------------------------------------------------
-#define FSM_REGULAR_LIFT_PERCENT  80  // Move and Align
+#define FSM_REGULAR_LIFT_PERCENT  80  // Move
 #define FSM_TURN_LIFT_PERCENT     65  // during the turn. Reduce lift to slow down
 
 // ---- Thrust ---------------------------------------------------------------
-#define FSM_MOVE_THRUST_PERCENT  50   // lower = slower into the turn: less upward drift into the
+#define FSM_MOVE_THRUST_PERCENT  60   // lower = slower into the turn: less upward drift into the
                                       // top wall, and lower when the braking half of the turn
                                       // pushes up and over into the outer corner
 #define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
@@ -56,13 +62,18 @@
 #define FSM_TURN_DONE_RATE    40.0f   // ...and spinning slower than this (deg/s). In run1 the
                                       // turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it
 #define FSM_TURN_TIMEOUT_MS   5000UL
-#define FSM_ALIGN_RATIO       1.5f    // move condition: larger IR / smaller IR below this
-#define FSM_ALIGN_TIMEOUT_MS  1000UL
+#define FSM_STOP_MS           750UL  // lift and thrust off after the 180, long enough for the
+                                      // lift fan to spin down and the craft to stop
+#define FSM_STOP_COAST_S      1.0f    // how long it keeps turning after the fans cut: Stop starts
+                                      // once the angle left <= rate x this. Cutting at <= 40 deg/s
+                                      // landed ~20 deg past 180. Still past: raise. Short: lower
+#define FSM_STOP_MAX_LEAD_DEG 10.0f   // ...but never more than this before 180 (mid-turn it spins
+                                      // at 150-250 deg/s, which would cut the fans ~90 deg early)
 
 enum FsmState {
     FSM_MOVE = 0,
     FSM_TURN,
-    FSM_ALIGN
+    FSM_STOP
 };
 
 // Start in Move holding yaw_deg. Sets both fans. Call after

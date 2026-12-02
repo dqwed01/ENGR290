@@ -4,6 +4,7 @@
 
 #include "src/fsm.h"
 #include "src/steering.h"
+#include "src/servo.h"
 #include "src/pwm.h"
 #include "src/global.h"
 #include "src/uart.h"
@@ -57,14 +58,6 @@ static int8_t opening_side(float left_cm, float right_cm){
     return 0;
 }
 
-// The FSM's "IRx_cm ~ IRy_cm"
-static bool ir_balanced(float left_cm, float right_cm){
-    if (!ir_valid(left_cm) || !ir_valid(right_cm)) return false;
-    float hi = left_cm > right_cm ? left_cm : right_cm;
-    float lo = left_cm > right_cm ? right_cm : left_cm;
-    return hi < FSM_ALIGN_RATIO * lo;
-}
-
 // True once cond has held for FSM_CONFIRM_MS without a break
 static bool confirmed(bool cond, uint32_t now_ms){
     if (!cond) {
@@ -102,12 +95,13 @@ static void enter(FsmState next, uint32_t now_ms){
         set_lift(FSM_TURN_LIFT_PERCENT);
         set_thrust(FSM_TURN_THRUST_PERCENT);
         break;
-    case FSM_ALIGN:
-        // The 180 is done: back to the straight-line settings. Align used to
-        // keep the turn thrust until Move, pushing the craft at the walls
-        // while it settled
-        set_lift(FSM_REGULAR_LIFT_PERCENT);  // reduced lift lasts through the turn
-        set_thrust(FSM_MOVE_THRUST_PERCENT);
+    case FSM_STOP:
+        // Land on the skirt so friction stops the craft: the next leg starts
+        // from rest like the first one, instead of with the turn's momentum.
+        // Thrust off too: with no lift the fan can't steer, only scrape
+        set_lift(0);
+        set_thrust(0);
+        servo_set_angle(STEER_TRIM_DEG);
         break;
     default:
         break;
@@ -150,16 +144,24 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between
         steer_to_heading(turn_target, yaw_deg, now_ms);
-        if ((heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
-            timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
-            enter(FSM_ALIGN, now_ms);
+        {
+            // The craft keeps turning while the lift fan spins down and it
+            // lands: cut the fans early by about as far as it will coast.
+            // Only near the end: mid-turn it spins far too fast for this
+            float remaining = (turn_target - yaw_deg) * turn_dir * STEER_YAW_SIGN;  // > 0 until 180
+            float closing = imu_yaw_rate_dps() * turn_dir * STEER_YAW_SIGN;         // deg/s toward 180
+            bool will_coast_there = closing > 0 && remaining <= FSM_STOP_MAX_LEAD_DEG &&
+                                    remaining <= closing * FSM_STOP_COAST_S;
+            if (will_coast_there ||
+                (heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
+                timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
+                enter(FSM_STOP, now_ms);
+        }
         break;
 
-    case FSM_ALIGN:
-        steer_to_heading(turn_target, yaw_deg, now_ms);
-        if (confirmed(ir_balanced(ir_left_cm, ir_right_cm), now_ms) ||
-            timed_out(now_ms, FSM_ALIGN_TIMEOUT_MS))
-            enter(FSM_MOVE, now_ms);
+    case FSM_STOP:
+        if (timed_out(now_ms, FSM_STOP_MS))
+            enter(FSM_MOVE, now_ms);  // lift and thrust back on, straight-line steering
         break;
     }
 
