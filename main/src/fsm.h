@@ -4,74 +4,111 @@
 #include <stdint.h>
 
 /*
- * Hovercraft FSM from docs/fsm/fsm.plantuml: Move <-> Turn. The bar check
- * (lift fan off) isn't implemented yet. The FSM sets both fans.
+ * Hovercraft FSM, drawn in docs/fsm/fsm.plantuml. The FSM sets both fans.
+ * The bar check (lift fan off) isn't implemented yet.
  *
- * Move: go straight with steer_update(). Turn condition: an opening on one
- *   side (see FSM_OPEN_SUM_CM) for FSM_CONFIRM_MS. The open side is the
- *   turn direction.
- * Turn: the course's U-turn is two 90 deg bends back to back, done as one
- *   continuous rotation. A split version (rotate to 90, hold it to slide
- *   across, rotate to 180) was tried after run1 (2nd) and dropped: turning
- *   to 90 eased the fan back ~50 deg early and stalled the spin. The turn
- *   starts on the tick the opening is confirmed (an earlier Approach stage
- *   that held the heading first was dropped).
- *   Brake: both fans off for FSM_BRAKE_MS, servo already at the turn's
- *   deflection, so the craft lands and stops at the opening. In run11 the
- *   leg's forward speed carried it into the top wall ~90 deg into the turn.
- *   Rotate straight to entry heading +/-180. The servo stays at full
- *   deflection until the yaw-rate damping eases it off approaching 180.
- *   Once within FSM_STOP_LEAD_DEG of 180, or within FSM_TURN_DONE_DEG and
- *   slower than FSM_TURN_DONE_RATE (or after FSM_TURN_TIMEOUT_MS, so it
- *   can't spin in place forever) it cuts both fans for FSM_STOP_MS (Stop):
- *   the craft lands and friction stops it, so the next leg starts from rest
- *   like the first one. The turn used to launch it down the return leg
- *   faster than it came in. Then Move. An Align stage in between held the
- *   heading with the turn's steering (75 deg, strong damping); with the fan
- *   at the front each correction pulled the craft into the new left wall.
- *   Move's gentler steering takes over instead, and its IR balance pushes
- *   off the near wall.
+ *   Move -> Brake -> Rotate -> Stop -> Move
+ *
+ * Move:   go straight with steer_update(). Leaves when one side opens up
+ *         (the turn condition below); the open side is the turn direction.
+ * Brake:  both fans off, servo already at full turn, so the craft lands and
+ *         friction kills the leg's speed. Without it (run11) that speed
+ *         carried the craft into the top wall halfway through the turn.
+ * Rotate: one continuous 180 to the leg's heading +/-180 with
+ *         steer_to_heading(). The course's U-turn is two 90 deg bends, but
+ *         stopping at 90 stalled the spin, so it's done in one go.
+ * Stop:   both fans off, servo centered, so the craft lands and the next leg
+ *         starts from rest. Otherwise the turn launched it down the return
+ *         leg faster than it came in.
+ *
+ * Landing takes ~0.75-0.8 s after the fans cut; getting moving again takes
+ * ~1.1-1.2 s after the lift comes back on (run12, run13).
+ *
+ * Tried and dropped: a split turn (90, cross, 90); an Approach stage that
+ * held the heading before turning; an Align stage after the turn (with the
+ * fan at the front, its strong corrections pulled the craft into the wall).
  */
 
-// ---- Lift fan ---------------------------------------------------------------
-#define FSM_REGULAR_LIFT_PERCENT  80  // Move
-#define FSM_TURN_LIFT_PERCENT     65  // during the turn. Reduce lift to slow down
+// ---- Fans (percent duty) -----------------------------------------------------
+// Lift while going straight.
+#define FSM_REGULAR_LIFT_PERCENT  80
 
-// ---- Thrust ---------------------------------------------------------------
-#define FSM_MOVE_THRUST_PERCENT  60   // lower = slower into the turn: less upward drift into the
-                                      // top wall, and lower when the braking half of the turn
-                                      // pushes up and over into the outer corner
-#define FSM_TURN_THRUST_PERCENT  60   // lower = slower into the bend, but less turning force
+// Lift during Rotate. Less lift = more skirt friction, so the craft slides
+// less while it spins, but too little and it won't rotate.
+#define FSM_TURN_LIFT_PERCENT     65
 
-// ---- Turn condition (Move -> Turn) ---------------------------------------
-// An opening is either:
-//  - left + right rising FSM_OPEN_SUM_CM above its running average. Between
-//    two walls the sum barely changes with where the craft sits (drifting
-//    toward one wall shortens one reading and lengthens the other); at the
-//    opening the open side climbs. With the IRs at 55 deg the open side
-//    peaks at only ~76 cm (it sees the top wall), so a ratio or the
-//    STEER_IR_MAX_CM rule alone can miss it. Turns toward the longer side
-//  - or one side past STEER_IR_MAX_CM while the other still sees a wall
-#define FSM_OPEN_SUM_CM       25.0f   // hand test: ~59 cm between walls, ~107 at the opening
-#define FSM_SUM_ALPHA         0.02f   // running average of the sum, per 20 ms tick (~1 s)
-#define FSM_OPEN_MAX_OFF_DEG  20.0f   // ignore both rules when yaw is more than this off the leg's
-                                      // heading: crooked, one IR reads long (run1 2nd: false turn
-                                      // 38 deg off; run5: false turn 125 deg off)
-#define FSM_CONFIRM_MS        40UL   // condition must hold this long (filters noise)
-#define FSM_MOVE_MIN_MS       1500UL  // no turn until both IRs have been in range this long in
-                                      // the current leg (after a 180 the craft starts in the open)
+// Thrust while going straight. Lower = slower down the leg and less speed to
+// carry into the turn, but a slower run overall.
+#define FSM_MOVE_THRUST_PERCENT   60
 
-// ---- Turn stages ------------------------------------------------------------
-#define FSM_BRAKE_MS          750UL   // lift and thrust off at the opening, before rotating.
-                                      // Landing takes ~0.75-0.8 s: 400 still hovered (run13)
-#define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
-#define FSM_TURN_DONE_RATE    40.0f   // ...and spinning slower than this (deg/s). In run1 the
-                                      // turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it
+// Thrust during Rotate. Lower = less sideways shove (the fan is at the
+// front, so turning also pushes the craft toward the turn side), but a
+// slower spin.
+#define FSM_TURN_THRUST_PERCENT   60
+
+// ---- Turn condition (Move -> Brake) ------------------------------------------
+// An opening is one of:
+//  a) left + right jumps FSM_OPEN_SUM_CM above its running average. Between
+//     two walls the sum stays about the same wherever the craft sits (moving
+//     toward one wall shortens one reading and lengthens the other); at the
+//     opening the open side jumps. Needed because the open side only reaches
+//     ~76 cm at the divider tip (it sees the top wall), under STEER_IR_MAX_CM.
+//  b) one side past STEER_IR_MAX_CM while the other still reads a wall.
+// The longer side is the turn direction.
+
+// How far above the running average the sum must jump. Seen on the course:
+// ~42 cm in the corridor, 84-121 cm at the opening (run11-13).
+#define FSM_OPEN_SUM_CM       25.0f
+
+// Running-average weight per 20 ms tick: ~1 s time constant.
+#define FSM_SUM_ALPHA         0.02f
+
+// Ignore both rules while the yaw is more than this off the leg's heading:
+// crooked, one IR looks down the corridor and reads long (run1: false turn
+// 38 deg off; run5: 125 deg off).
+#define FSM_OPEN_MAX_OFF_DEG  20.0f
+
+// The opening must be seen this long in a row (2 ticks), to ignore noise.
+#define FSM_CONFIRM_MS        40UL
+
+// No turn until both IRs have read a wall for this long on the current leg.
+// After a 180 the craft starts in the open past the divider tip, where one
+// side reads open (run12: a second turn right after Stop).
+#define FSM_MOVE_MIN_MS       1500UL
+
+// ---- Turn ---------------------------------------------------------------------
+// Brake: fans off this long before rotating. Must cover the ~0.75-0.8 s it
+// takes to land: 800 landed (run12), 400 still hovered and slid into the
+// divider tip mid-turn (run13). Too long only adds time on the ground.
+#define FSM_BRAKE_MS          750UL
+
+// ---- When the 180 ends (Rotate -> Stop) ---------------------------------------
+// Every tick of Rotate checks three ways to end the turn. The first one
+// that's true cuts the fans and goes to Stop.
+
+// 1) Cut early. The craft keeps spinning for a moment after the fans cut,
+//    so cut them this many deg before 180 and let the leftover spin finish
+//    it. Also cuts at once if it's already past 180.
+//    run12: cut 8 deg before, landed ~10 past.
+//    Ends past 180: raise it. Ends short: lower it.
+#define FSM_STOP_LEAD_DEG     10.0f
+
+// 2) Already there: within FSM_TURN_DONE_DEG of 180 AND spinning slower than
+//    FSM_TURN_DONE_RATE. Catches a turn that creeps in too slowly for rule 1.
+//    The speed check keeps it from ending the turn while still whipping past
+//    180 (run1 did, at ~200 deg/s, and Move's gentle steering couldn't stop
+//    the spin).
+//    Example (run13): 13 deg left at ~30 deg/s -> done, landed 3 short.
+#define FSM_TURN_DONE_DEG     15.0f   // close enough to 180 (deg)
+#define FSM_TURN_DONE_RATE    40.0f   // slow enough (deg/s)
+
+// 3) Give up after this long, counted from the start of Rotate, so it can't
+//    spin in place forever. run12 took 4.5 s.
 #define FSM_TURN_TIMEOUT_MS   5000UL
-#define FSM_STOP_MS           750UL  // lift and thrust off after the 180, long enough for the
-                                      // lift fan to spin down and the craft to stop
-#define FSM_STOP_LEAD_DEG     10.0f   // cut the fans this far before 180: it keeps spinning
-                                      // after the cut. Ends past 180: raise. Short: lower
+
+// Stop: fans off this long after the 180 so the craft lands and the next leg
+// starts from rest. Same landing time as FSM_BRAKE_MS.
+#define FSM_STOP_MS           750UL
 
 enum FsmState {
     FSM_MOVE = 0,

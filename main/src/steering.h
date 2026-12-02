@@ -6,64 +6,85 @@
 #include "pins.h"
 
 /*
- * Keeps the hovercraft going straight down a corridor by swinging the thrust
- * fan's servo. Uses the two IR sensors, mounted 45 deg either side of the
- * centerline, plus the IMU yaw.
+ * Steers the hovercraft by swinging the thrust fan's servo. Uses the two IR
+ * sensors, ~55 deg either side of straight ahead, plus the IMU yaw.
  *
- * IR balance: err = (dR - dL) / (dR + dL)
- *   Centered between the walls, this is exactly tan(heading error), whatever
- *   the corridor width. Drifting toward a wall pushes it the same way, so one
- *   term corrects both heading and lateral offset.
- * Damping: the yaw rate from the IMU. A hovercraft has almost no rotational
- *   friction, so without this the IR term alone will oscillate.
- * Fallback: when a wall is out of IR range (gap, opening), hold the yaw from
- *   the last time both walls were seen instead of steering into the gap.
+ * steer_update() (going straight), two modes:
+ *   IR balance: err = (R - L) / (R + L). Turning the nose and drifting
+ *     toward a wall both push err the same way, so one term fixes both.
+ *     Plus yaw-rate damping: a hovercraft has almost no rotational friction,
+ *     so the IR term alone oscillates.
+ *   Heading hold: when a wall is out of range (an opening), or the craft is
+ *     more than STEER_IR_MAX_OFF_DEG off the leg, hold a heading instead.
+ * steer_to_heading() (turning): P on the heading error + yaw-rate damping.
  *
- * Everything below is computed as "turn right" amount, then mapped to the
- * servo through STEER_SERVO_SIGN.
+ * Everything is computed as a "turn right" amount, then mapped to the servo
+ * through STEER_SERVO_SIGN.
  */
 
-// ---- Wiring / sign conventions (check these first, see steering.cpp) -------
+// ---- Wiring and signs (check these first, see steering.cpp) -----------------
 #define STEER_IR_LEFT_PIN    IR_SENSOR1_PIN
 #define STEER_IR_RIGHT_PIN   IR_SENSOR2_PIN
-#define STEER_SERVO_SIGN     (+1.0f)  // flip if the fan swings the wrong way
-#define STEER_YAW_SIGN       (+1.0f)  // +1: yaw increases turning left (CCW from above). Checked on the craft
-#define STEER_TRIM_DEG       0.0f     // servo angle that makes the craft go straight
 
-// ---- Gains (starting guesses, tune on the course) --------------------------
-#define STEER_KP_IR          60.0f    // servo deg per unit IR error (err 0.18 ~ 10 deg off)
-#define STEER_KD_YAW_RATE    0.25f    // servo deg per deg/s of yaw rate
-#define STEER_KP_HEADING     1.0f     // servo deg per deg of yaw error (fallback mode)
-#define STEER_MAX_DEG        35.0f    // deflection limit, keeps most thrust pointing forward
-// IR balance only works roughly lined up with the corridor. Further than this
-// off the leg's heading (steer_init()), steer back to that heading instead.
-// run3 left a bad turn 35 deg off, and IR balance steered it back the way it came
+// Flip if the fan swings the wrong way.
+#define STEER_SERVO_SIGN     (+1.0f)
+
+// +1: yaw increases turning left (CCW seen from above). Checked on the craft.
+#define STEER_YAW_SIGN       (+1.0f)
+
+// Servo angle that makes the craft go straight.
+#define STEER_TRIM_DEG       0.0f
+
+// ---- Going straight (steer_update) ------------------------------------------
+// Servo deg per unit of IR error. err 0.18 is about 10 deg off the corridor.
+#define STEER_KP_IR          60.0f
+
+// Servo deg per deg/s of yaw rate (damping). Too low: it weaves. Too high:
+// slow to correct.
+#define STEER_KD_YAW_RATE    0.25f
+
+// Servo deg per deg of heading error, in heading-hold mode.
+#define STEER_KP_HEADING     1.0f
+
+// Max servo deflection going straight. Keeps most of the thrust pointing
+// forward.
+#define STEER_MAX_DEG        35.0f
+
+// IR balance only makes sense roughly lined up with the corridor. Further
+// than this off the leg's heading (set by steer_init()), steer back to that
+// heading instead. run3 came out of a turn 35 deg off, and IR balance
+// steered it back the way it came.
 #define STEER_IR_MAX_OFF_DEG 20.0f
 
 // ---- Turning (steer_to_heading) ---------------------------------------------
-#define STEER_KP_TURN        1.5f     // servo deg per deg of heading error
-// The fan is at the front, so its push leads the heading by this angle. Over a
-// 180 that sends the craft sideways (toward the turn) by ~2cos(angle) and back
-// down the course by ~2sin(angle): 60 deg -> 1.00 / 1.73, 75 -> 0.52 / 1.93.
-// run8 at 60: the tail hit the outer top corner (drifted too far over).
-// The servo allows SERVO_MAX_ANGLE (80)
-#define STEER_TURN_MAX_DEG   75.0f    // more deflection than going straight for a tight turn
-// The servo reverses when STEER_KD_TURN / STEER_KP_TURN x rate from the target
-// (0.8 s of rotation: 200 deg at 250 deg/s). run7 (100 % turn thrust, 122 Hz
-// PWM) spun at ~250 deg/s and full reverse stopped it at only ~270 deg/s^2,
-// ~0.2 s after the servo moved: at 0.6 it overshot ~100 deg. A model fitted
-// to run7 gives ~100 deg at 0.6, ~9 deg at 1.1, ~2 deg at 1.2.
-// Overshoots: raise it. Stops short and creeps in: lower it
-#define STEER_KD_TURN        1.2f     // servo deg per deg/s of yaw rate, in turns
+// Servo deg per deg of heading error.
+#define STEER_KP_TURN        1.5f
+
+// Max servo deflection in a turn (the servo allows up to SERVO_MAX_ANGLE,
+// 80). The fan is at the front, so over a 180 the craft also slides toward
+// the turn side by ~2cos(angle) and back down the course by ~2sin(angle)
+// (in units of the fan's push): 60 deg -> 1.00 / 1.73, 75 -> 0.52 / 1.93.
+// run8 at 60: slid too far over and the tail hit the outer top corner.
+#define STEER_TURN_MAX_DEG   75.0f
+
+// Servo deg per deg/s of yaw rate (damping), in turns. The servo starts
+// reversing (braking) when the rate exceeds KP_TURN / KD_TURN x the angle
+// left, i.e. 1.25 x angle left: at 165 deg/s that's 130 deg before the end.
+// A model fitted to run7 (~270 deg/s^2 at full reverse, ~0.2 s lag)
+// predicted overshoots of ~100 deg at 0.6, ~9 at 1.1 and ~2 at 1.2; 0.6
+// overshot ~100 on the craft. Overshoots: raise. Stops short and creeps in:
+// lower.
+#define STEER_KD_TURN        1.2f
 
 // ---- IR validity ------------------------------------------------------------
-// GP2Y0A21 is good for ~10-80 cm. Beyond STEER_IR_MAX_CM the wall is treated
-// as missing. Under 10 cm the sensor's curve folds back and reads far, so
-// don't let the craft get that close to a wall.
-// Keep STEER_IR_MAX_CM well under ~99 cm, the most adc_to_cm() can return
-// (it clamps the ADC value at 80): the FSM spots an opening by the open side
-// reading past this limit, and an opening only reads in the 90s
+// The GP2Y0A21 is good for ~10-80 cm. Outside these limits the wall counts
+// as missing. Under ~10 cm the sensor's curve folds back and reads far, so
+// don't let the craft get that close.
 #define STEER_IR_MIN_CM      8.0f
+
+// Keep well under ~99 cm, the most adc_to_cm() can return (it clamps the ADC
+// at 80): the FSM's "one side open" rule needs a reading past this, and an
+// open side reads in the 90s.
 #define STEER_IR_MAX_CM      85.0f
 
 enum SteerMode {
