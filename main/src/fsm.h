@@ -21,8 +21,8 @@
  *   leg's forward speed carried it into the top wall ~90 deg into the turn.
  *   Rotate straight to entry heading +/-180. The servo stays at full
  *   deflection until the yaw-rate damping eases it off approaching 180.
- *   Once it will coast the rest of the way (FSM_STOP_COAST_S), or within
- *   FSM_TURN_DONE_DEG and slower than FSM_TURN_DONE_RATE (or after FSM_TURN_TIMEOUT_MS, so it
+ *   Once within FSM_STOP_LEAD_DEG of 180, or within FSM_TURN_DONE_DEG and
+ *   slower than FSM_TURN_DONE_RATE (or after FSM_TURN_TIMEOUT_MS, so it
  *   can't spin in place forever) it cuts both fans for FSM_STOP_MS (Stop):
  *   the craft lands and friction stops it, so the next leg starts from rest
  *   like the first one. The turn used to launch it down the return leg
@@ -70,11 +70,8 @@
 #define FSM_TURN_TIMEOUT_MS   5000UL
 #define FSM_STOP_MS           750UL  // lift and thrust off after the 180, long enough for the
                                       // lift fan to spin down and the craft to stop
-#define FSM_STOP_COAST_S      1.0f    // how long it keeps turning after the fans cut: Stop starts
-                                      // once the angle left <= rate x this. Cutting at <= 40 deg/s
-                                      // landed ~20 deg past 180. Still past: raise. Short: lower
-#define FSM_STOP_MAX_LEAD_DEG 10.0f   // ...but never more than this before 180 (mid-turn it spins
-                                      // at 150-250 deg/s, which would cut the fans ~90 deg early)
+#define FSM_STOP_LEAD_DEG     10.0f   // cut the fans this far before 180: it keeps spinning
+                                      // after the cut. Ends past 180: raise. Short: lower
 
 enum FsmState {
     FSM_MOVE = 0,

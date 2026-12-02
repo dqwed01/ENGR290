@@ -49,7 +49,7 @@ state Turn #FFF3E0 {
 
   [*] -down-> T_Brake
   T_Brake -down-> T_Rotate : after FSM_BRAKE_MS
-  T_Rotate -down-> T_Stop : angle left ≤ rate × 1.0 s (last 10°),\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)
+  T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
 }
 

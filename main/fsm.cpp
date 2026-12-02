@@ -169,13 +169,10 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         steer_to_heading(turn_target, yaw_deg, now_ms);
         {
             // The craft keeps turning while the lift fan spins down and it
-            // lands: cut the fans early by about as far as it will coast.
-            // Only near the end: mid-turn it spins far too fast for this
+            // lands: cut the fans FSM_STOP_LEAD_DEG early (or at once if
+            // it's already past 180)
             float remaining = (turn_target - yaw_deg) * turn_dir * STEER_YAW_SIGN;  // > 0 until 180
-            float closing = imu_yaw_rate_dps() * turn_dir * STEER_YAW_SIGN;         // deg/s toward 180
-            bool will_coast_there = closing > 0 && remaining <= FSM_STOP_MAX_LEAD_DEG &&
-                                    remaining <= closing * FSM_STOP_COAST_S;
-            if (will_coast_there ||
+            if (remaining <= FSM_STOP_LEAD_DEG ||
                 (heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
                 timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
                 enter(FSM_STOP, now_ms);
