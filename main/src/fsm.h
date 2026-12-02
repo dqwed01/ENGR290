@@ -16,6 +16,9 @@
  *   to 90 eased the fan back ~50 deg early and stalled the spin. The turn
  *   starts on the tick the opening is confirmed (an earlier Approach stage
  *   that held the heading first was dropped).
+ *   Brake: both fans off for FSM_BRAKE_MS, servo already at the turn's
+ *   deflection, so the craft lands and stops at the opening. In run11 the
+ *   leg's forward speed carried it into the top wall ~90 deg into the turn.
  *   Rotate straight to entry heading +/-180. The servo stays at full
  *   deflection until the yaw-rate damping eases it off approaching 180.
  *   Once it will coast the rest of the way (FSM_STOP_COAST_S), or within
@@ -58,6 +61,8 @@
 #define FSM_MOVE_MIN_MS       1500UL  // no new turn this soon after starting or finishing one
 
 // ---- Turn stages ------------------------------------------------------------
+#define FSM_BRAKE_MS          750UL   // lift and thrust off at the opening, before rotating.
+                                      // Landing takes ~0.75-0.8 s: 400 still hovered (run13)
 #define FSM_TURN_DONE_DEG     15.0f   // the turn is done once within this of +/-180...
 #define FSM_TURN_DONE_RATE    40.0f   // ...and spinning slower than this (deg/s). In run1 the
                                       // turn ended at ~200 deg/s and Move (35 deg max) couldn't stop it
@@ -72,6 +77,7 @@
 
 enum FsmState {
     FSM_MOVE = 0,
+    FSM_BRAKE,
     FSM_TURN,
     FSM_STOP
 };

@@ -91,6 +91,14 @@ static void enter(FsmState next, uint32_t now_ms){
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
+    case FSM_BRAKE:
+        // Land at the opening so friction kills the leg's forward speed: in
+        // run11 that speed alone carried the craft into the top wall about
+        // 1 s into the turn. The servo is left alone (set to the turn's
+        // deflection by the caller)
+        set_lift(0);
+        set_thrust(0);
+        break;
     case FSM_TURN:
         set_lift(FSM_TURN_LIFT_PERCENT);
         set_thrust(FSM_TURN_THRUST_PERCENT);
@@ -135,11 +143,18 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             // Measured from the smoothed heading so the steering's wobble at
             // the moment of the turn doesn't skew the 180
             turn_target = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;
-            enter(FSM_TURN, now_ms);
-            steer_to_heading(turn_target, yaw_deg, now_ms);  // full deflection this tick
+            enter(FSM_BRAKE, now_ms);
+            // Full deflection now, while the fans are off, so Rotate starts
+            // without waiting for the servo to swing over
+            steer_to_heading(turn_target, yaw_deg, now_ms);
         }
         break;
     }
+
+    case FSM_BRAKE:
+        if (timed_out(now_ms, FSM_BRAKE_MS))
+            enter(FSM_TURN, now_ms);  // rotate from (nearly) rest
+        break;
 
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between
