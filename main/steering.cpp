@@ -27,6 +27,36 @@ static float held_yaw = 0;        // heading to hold in STEER_HEADING mode
 static float leg_yaw = 0;         // heading of this leg, from steer_init()
 static SteerMode mode = STEER_IR;
 
+// Sideways damping: how fast the IR error (or the followed wall's distance)
+// is changing, smoothed. Mostly the craft's sideways speed
+#define LAT_NONE       0
+#define LAT_BALANCE    1
+#define LAT_LEFT_WALL  2
+#define LAT_RIGHT_WALL 3
+static uint8_t lat_src = LAT_NONE;  // what lat_prev measures; a change restarts it
+static float lat_prev = 0;
+static uint32_t lat_prev_ms = 0;
+static float lat_rate = 0;          // per second, smoothed over STEER_LAT_RATE_TAU_S
+
+// Smoothed rate of change of value. Restarts at 0 when the source changes
+// (switching mode or wall), since the old and new values don't compare
+static float lateral_rate(uint8_t src, float value, uint32_t now_ms){
+    if (src != lat_src) {
+        lat_src = src;
+        lat_prev = value;
+        lat_prev_ms = now_ms;
+        lat_rate = 0;
+        return 0;
+    }
+    float dt = (uint32_t)(now_ms - lat_prev_ms) * 0.001f;
+    if (dt <= 0) return lat_rate;
+    float raw = (value - lat_prev) / dt;
+    lat_rate += dt / (STEER_LAT_RATE_TAU_S + dt) * (raw - lat_rate);
+    lat_prev = value;
+    lat_prev_ms = now_ms;
+    return lat_rate;
+}
+
 // Close enough to be the wall beside the craft, not a reading past the
 // divider tip or down the corridor
 static bool ir_close(float cm){
@@ -69,6 +99,7 @@ void steer_init(float yaw_deg){
     // Not IR balance yet: it has to start below the lower hysteresis limit
     // (after a 180 the inner IR can read ~50 cm past the divider tip)
     mode = STEER_HEADING;
+    lat_src = LAT_NONE;
     servo_set_angle(STEER_TRIM_DEG);
 }
 
@@ -76,12 +107,12 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
     float yaw_ccw = STEER_YAW_SIGN * yaw_deg;
 
     // Rotating left (CCW) needs a right correction.
-    (void)now_ms;
     float turn_right = STEER_KD_YAW_RATE * yaw_rate_ccw();
 
     if (fabsf(yaw_ccw - leg_yaw) > STEER_IR_MAX_OFF_DEG) {
         // Too crooked for IR balance to mean anything: steer back to the leg
         mode = STEER_HEADING;
+        lat_src = LAT_NONE;
         held_yaw = leg_yaw;
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
     } else if (both_close(ir_left_cm, ir_right_cm)) {
@@ -90,6 +121,9 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         // left wall: both need a right turn.
         float err = (ir_right_cm - ir_left_cm) / (ir_right_cm + ir_left_cm);
         turn_right += STEER_KP_IR * err;
+        // Damping: err growing (sliding toward the left wall) -> more right.
+        // Without it the craft slides through the center and across (run18)
+        turn_right += STEER_KD_IR * lateral_rate(LAT_BALANCE, err, now_ms);
         held_yaw = yaw_ccw;  // remember the heading while the walls agree
     } else if (ir_close(ir_left_cm) || ir_close(ir_right_cm)) {
         mode = STEER_WALL;
@@ -100,8 +134,14 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         // steer toward it, closer -> away
         bool left_wall = ir_close(ir_left_cm) &&
                          (!ir_close(ir_right_cm) || ir_left_cm <= ir_right_cm);
-        if (left_wall) turn_right -= STEER_KP_WALL * (ir_left_cm - STEER_WALL_CM);
-        else           turn_right += STEER_KP_WALL * (ir_right_cm - STEER_WALL_CM);
+        // Damping: closing on the wall fast -> steer away harder
+        if (left_wall) {
+            turn_right -= STEER_KP_WALL * (ir_left_cm - STEER_WALL_CM);
+            turn_right -= STEER_KD_WALL * lateral_rate(LAT_LEFT_WALL, ir_left_cm, now_ms);
+        } else {
+            turn_right += STEER_KP_WALL * (ir_right_cm - STEER_WALL_CM);
+            turn_right += STEER_KD_WALL * lateral_rate(LAT_RIGHT_WALL, ir_right_cm, now_ms);
+        }
         // ...and steer back toward the leg's heading, so it slides over
         // roughly parallel instead of pointing at the wall (run17: 18 deg
         // into the left wall at 22 cm, and the distance alone gave only
@@ -110,6 +150,7 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         held_yaw = yaw_ccw;
     } else {
         mode = STEER_HEADING;
+        lat_src = LAT_NONE;
         // Yawed left of the held heading -> turn right
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
     }

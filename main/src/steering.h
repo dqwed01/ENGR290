@@ -11,6 +11,8 @@
  *
  * steer_update() (going straight), three modes. All add yaw-rate damping: a
  * hovercraft has almost no rotational friction, so without it they oscillate.
+ * IR balance and wall follow also damp the sideways slide, from how fast
+ * their IR error changes (STEER_KD_IR, STEER_KD_WALL).
  *   IR balance (both walls within STEER_IR_CLOSE_CM, with hysteresis):
  *     err = (R - L) / (R + L). Turning the nose and drifting toward a wall
  *     both push err the same way, so one term fixes both.
@@ -43,6 +45,21 @@
 // ---- Going straight (steer_update) ------------------------------------------
 // Servo deg per unit of IR error. err 0.18 is about 10 deg off the corridor.
 #define STEER_KP_IR          60.0f
+
+// Sideways damping for IR balance: servo deg per unit/s that the IR error
+// changes. The error changes mostly because the craft slides sideways, and a
+// hovercraft keeps sliding, so without this it slid through the center and
+// across the corridor (run18, and the +/-25 deg weave in run14).
+// Example (run18): the error went -0.38 -> 0 in ~0.5 s (+0.7/s) while the
+// craft slid toward the outer wall -> 0.7 x 25 = 17 deg of right steer
+// against the slide, before it got there.
+// Still slides across: raise. Twitchy servo on a straight: lower.
+#define STEER_KD_IR          25.0f
+
+// The rate above is smoothed over this long (seconds). The IRs read in
+// ~1 cm steps, and one step in a single 20 ms tick would otherwise kick
+// the servo by up to ~45 deg. At 0.2 s a step kicks it ~4 deg.
+#define STEER_LAT_RATE_TAU_S 0.2f
 
 // Servo deg per deg/s of yaw rate (damping). Too low: it weaves. Too high:
 // slow to correct.
@@ -80,6 +97,12 @@
 // -> 3 x 1.5 = 4.5 deg + 18 deg = 22 deg of right steer (it was 4.5).
 // Weaves along the wall: lower. Too slow to move over: raise.
 #define STEER_KP_WALL        1.5f
+
+// Wall follow's sideways damping: servo deg per cm/s that the wall distance
+// changes. Same strength as STEER_KD_IR (1 cm is ~0.036 of IR error in a
+// ~55 cm corridor, x 25 = ~0.9).
+// Example: closing on the wall at 15 cm/s -> 15 deg of steer away.
+#define STEER_KD_WALL        1.0f
 
 // IR balance only makes sense roughly lined up with the corridor. Further
 // than this off the leg's heading (set by steer_init()), steer back to that
