@@ -40,7 +40,7 @@
 #define STEER_YAW_SIGN       (+1.0f)
 
 // Servo angle that makes the craft go straight.
-#define STEER_TRIM_DEG       0.0f
+#define STEER_TRIM_DEG       -4.0f
 
 // ---- Going straight (steer_update) ------------------------------------------
 // Servo deg per unit of IR error. err 0.18 is about 10 deg off the corridor.

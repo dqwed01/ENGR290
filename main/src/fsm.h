@@ -82,7 +82,8 @@
 // Brake: fans off this long before rotating. Must cover the ~0.75-0.8 s it
 // takes to land: 800 landed (run12), 400 still hovered and slid into the
 // divider tip mid-turn (run13). Too long only adds time on the ground.
-#define FSM_BRAKE_MS          750UL
+// 500 set by hand on the craft.
+#define FSM_BRAKE_MS          500UL
 
 // ---- When the 180 ends (Rotate -> Stop) ---------------------------------------
 // Every tick of Rotate checks three ways to end the turn. The first one
@@ -109,8 +110,9 @@
 #define FSM_TURN_TIMEOUT_MS   5000UL
 
 // Stop: fans off this long after the 180 so the craft lands and the next leg
-// starts from rest. Same landing time as FSM_BRAKE_MS.
-#define FSM_STOP_MS           750UL
+// starts from rest. Too short and the turn launches the craft down the
+// next leg. 400 set by hand on the craft.
+#define FSM_STOP_MS           400UL
 
 enum FsmState {
     FSM_MOVE = 0,
