@@ -27,8 +27,10 @@ static float held_yaw = 0;        // heading to hold in STEER_HEADING mode
 static float leg_yaw = 0;         // heading of this leg, from steer_init()
 static SteerMode mode = STEER_IR;
 
-static bool ir_valid(float cm){
-    return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
+// Close enough to be the wall beside the craft, not a reading past the
+// divider tip or down the corridor
+static bool ir_close(float cm){
+    return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_CLOSE_CM;
 }
 
 static float clampf(float x, float limit){
@@ -69,13 +71,28 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         mode = STEER_HEADING;
         held_yaw = leg_yaw;
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
-    } else if (ir_valid(ir_left_cm) && ir_valid(ir_right_cm)) {
+    } else if (ir_close(ir_left_cm) && ir_close(ir_right_cm)) {
         mode = STEER_IR;
         // > 0 when the nose points left or the craft sits closer to the
         // left wall: both need a right turn.
         float err = (ir_right_cm - ir_left_cm) / (ir_right_cm + ir_left_cm);
         turn_right += STEER_KP_IR * err;
         held_yaw = yaw_ccw;  // remember the heading while the walls agree
+    } else if (ir_close(ir_left_cm) || ir_close(ir_right_cm)) {
+        mode = STEER_WALL;
+        // Only one wall beside the craft (run15: after the 180 the right IR
+        // looked past the divider tip, read 70-90 cm, and IR balance steered
+        // into the tip). Keep STEER_WALL_CM from that wall: further than
+        // that -> steer toward it, closer -> away
+        bool left_wall = ir_close(ir_left_cm);
+        if (left_wall) turn_right -= STEER_KP_WALL * (ir_left_cm - STEER_WALL_CM);
+        else           turn_right += STEER_KP_WALL * (ir_right_cm - STEER_WALL_CM);
+        // ...and steer back toward the leg's heading, so it slides over
+        // roughly parallel instead of pointing at the wall (run17: 18 deg
+        // into the left wall at 22 cm, and the distance alone gave only
+        // 4 deg of correction)
+        turn_right += STEER_KP_HEADING * (yaw_ccw - leg_yaw);
+        held_yaw = yaw_ccw;
     } else {
         mode = STEER_HEADING;
         // Yawed left of the held heading -> turn right

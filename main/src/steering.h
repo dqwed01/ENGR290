@@ -9,13 +9,18 @@
  * Steers the hovercraft by swinging the thrust fan's servo. Uses the two IR
  * sensors, ~55 deg either side of straight ahead, plus the IMU yaw.
  *
- * steer_update() (going straight), two modes:
- *   IR balance: err = (R - L) / (R + L). Turning the nose and drifting
- *     toward a wall both push err the same way, so one term fixes both.
- *     Plus yaw-rate damping: a hovercraft has almost no rotational friction,
- *     so the IR term alone oscillates.
- *   Heading hold: when a wall is out of range (an opening), or the craft is
- *     more than STEER_IR_MAX_OFF_DEG off the leg, hold a heading instead.
+ * steer_update() (going straight), three modes. All add yaw-rate damping: a
+ * hovercraft has almost no rotational friction, so without it they oscillate.
+ *   IR balance (both walls within STEER_IR_CLOSE_CM):
+ *     err = (R - L) / (R + L). Turning the nose and drifting toward a wall
+ *     both push err the same way, so one term fixes both.
+ *   Wall follow (only one wall within STEER_IR_CLOSE_CM): keep
+ *     STEER_WALL_CM from that wall, plus a pull back to the leg's heading so
+ *     it slides over instead of pointing at the wall. Right after a 180 the
+ *     inner IR looks past the divider tip, and balancing against that long
+ *     reading steered the craft into the tip (run15).
+ *   Heading hold: no wall close (an opening), or the craft is more than
+ *     STEER_IR_MAX_OFF_DEG off the leg: hold a heading instead.
  * steer_to_heading() (turning): P on the heading error + yaw-rate damping.
  *
  * Everything is computed as a "turn right" amount, then mapped to the servo
@@ -49,6 +54,26 @@
 // Max servo deflection going straight. Keeps most of the thrust pointing
 // forward.
 #define STEER_MAX_DEG        35.0f
+
+// A reading counts as "the wall beside the craft" only up to this. Longer
+// readings are looking past something (the divider tip, down an opening).
+// Corridors read 14-31 cm per side (run14); after the 180 the outer wall
+// read ~40 and the inner IR, looking past the tip, 70-90 (run15).
+#define STEER_IR_CLOSE_CM    50.0f
+
+// Wall follow: distance to keep from the one wall in view. Centered in the
+// first corridor each side reads ~20 cm.
+// Example (run15, after the 180): left 40 cm -> 15 cm too far ->
+// 15 x 1.5 = 22 deg of left steer, toward the outer wall.
+#define STEER_WALL_CM        25.0f
+
+// Wall follow: servo deg per cm off STEER_WALL_CM. It also steers back to
+// the leg's heading at STEER_KP_HEADING (1 deg per deg), so the two balance
+// out with the nose angled ~1.5 deg toward the wall per cm too far: 15 cm
+// too far -> ~22 deg. Example (run17): 18 deg into the left wall at 22 cm
+// -> 3 x 1.5 = 4.5 deg + 18 deg = 22 deg of right steer (it was 4.5).
+// Weaves along the wall: lower. Too slow to move over: raise.
+#define STEER_KP_WALL        1.5f
 
 // IR balance only makes sense roughly lined up with the corridor. Further
 // than this off the leg's heading (set by steer_init()), steer back to that
@@ -88,9 +113,10 @@
 #define STEER_IR_MAX_CM      85.0f
 
 enum SteerMode {
-    STEER_IR = 0,     // both walls visible: IR balance + yaw damping
-    STEER_HEADING     // a wall is missing: hold last good yaw. Or off the
+    STEER_IR = 0,     // both walls close: IR balance + yaw damping
+    STEER_HEADING,    // no wall close: hold last good yaw. Or off the
                       // leg's heading: steer back to it
+    STEER_WALL        // one wall close: keep STEER_WALL_CM from it
 };
 
 // Call once after hovercraft_init(). Centers the servo (plus trim) and uses
