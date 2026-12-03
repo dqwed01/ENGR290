@@ -33,6 +33,17 @@ static bool ir_close(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_CLOSE_CM;
 }
 
+// Both walls close enough for IR balance. Hysteresis around
+// STEER_IR_CLOSE_CM: start below it - STEER_IR_CLOSE_HYST_CM, keep going
+// until above it + STEER_IR_CLOSE_HYST_CM. Without it a reading sitting at
+// ~50 cm flipped the mode every tick (run17: servo +22 / +3 / +27)
+static bool both_close(float left_cm, float right_cm){
+    float limit = (mode == STEER_IR) ? STEER_IR_CLOSE_CM + STEER_IR_CLOSE_HYST_CM
+                                     : STEER_IR_CLOSE_CM - STEER_IR_CLOSE_HYST_CM;
+    return left_cm >= STEER_IR_MIN_CM && left_cm <= limit &&
+           right_cm >= STEER_IR_MIN_CM && right_cm <= limit;
+}
+
 static float clampf(float x, float limit){
     if (x > limit)  return limit;
     if (x < -limit) return -limit;
@@ -55,7 +66,9 @@ static float apply(float turn_right, float limit_deg){
 void steer_init(float yaw_deg){
     held_yaw = STEER_YAW_SIGN * yaw_deg;
     leg_yaw = held_yaw;
-    mode = STEER_IR;
+    // Not IR balance yet: it has to start below the lower hysteresis limit
+    // (after a 180 the inner IR can read ~50 cm past the divider tip)
+    mode = STEER_HEADING;
     servo_set_angle(STEER_TRIM_DEG);
 }
 
@@ -71,7 +84,7 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         mode = STEER_HEADING;
         held_yaw = leg_yaw;
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
-    } else if (ir_close(ir_left_cm) && ir_close(ir_right_cm)) {
+    } else if (both_close(ir_left_cm, ir_right_cm)) {
         mode = STEER_IR;
         // > 0 when the nose points left or the craft sits closer to the
         // left wall: both need a right turn.
@@ -82,9 +95,11 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         mode = STEER_WALL;
         // Only one wall beside the craft (run15: after the 180 the right IR
         // looked past the divider tip, read 70-90 cm, and IR balance steered
-        // into the tip). Keep STEER_WALL_CM from that wall: further than
-        // that -> steer toward it, closer -> away
-        bool left_wall = ir_close(ir_left_cm);
+        // into the tip). Keep STEER_WALL_CM from that wall (the nearer one
+        // if both are inside the hysteresis band): further than that ->
+        // steer toward it, closer -> away
+        bool left_wall = ir_close(ir_left_cm) &&
+                         (!ir_close(ir_right_cm) || ir_left_cm <= ir_right_cm);
         if (left_wall) turn_right -= STEER_KP_WALL * (ir_left_cm - STEER_WALL_CM);
         else           turn_right += STEER_KP_WALL * (ir_right_cm - STEER_WALL_CM);
         // ...and steer back toward the leg's heading, so it slides over

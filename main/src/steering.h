@@ -11,7 +11,7 @@
  *
  * steer_update() (going straight), three modes. All add yaw-rate damping: a
  * hovercraft has almost no rotational friction, so without it they oscillate.
- *   IR balance (both walls within STEER_IR_CLOSE_CM):
+ *   IR balance (both walls within STEER_IR_CLOSE_CM, with hysteresis):
  *     err = (R - L) / (R + L). Turning the nose and drifting toward a wall
  *     both push err the same way, so one term fixes both.
  *   Wall follow (only one wall within STEER_IR_CLOSE_CM): keep
@@ -60,6 +60,12 @@
 // Corridors read 14-31 cm per side (run14); after the 180 the outer wall
 // read ~40 and the inner IR, looking past the tip, 70-90 (run15).
 #define STEER_IR_CLOSE_CM    50.0f
+
+// IR balance starts once both readings are under STEER_IR_CLOSE_CM minus
+// this (45 cm) and keeps going until one is over it plus this (55 cm), so a
+// reading sitting near 50 can't flip the mode every tick. run17: the right
+// IR sat at 49-51 and the servo jumped +22 / +3 / +27 between ticks.
+#define STEER_IR_CLOSE_HYST_CM 5.0f
 
 // Wall follow: distance to keep from the one wall in view. Centered in the
 // first corridor each side reads ~20 cm.
