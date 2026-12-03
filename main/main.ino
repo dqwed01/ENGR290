@@ -35,6 +35,9 @@
 #if defined(DEBUG_VERBOSE) && (defined(IMU_STREAM) || defined(IR_STREAM) || defined(IR_RAW_STREAM) || defined(US_STREAM))
 #warning "DEBUG_VERBOSE text lines will be mixed into the Serial Plotter streams"
 #endif
+#if defined(TRIM_TEST) && !defined(COURSE_TEST)
+#error "TRIM_TEST needs COURSE_TEST (global.h)"
+#endif
 #if defined(COURSE_TEST) && defined(DEBUG_VERBOSE)
 #warning "DEBUG_VERBOSE prints block: the course test's steering will react slowly"
 #endif
@@ -44,6 +47,8 @@
 #define SERVO_UPDATE_MS       20UL     // steering period
 #define START_DELAY_MS        3000UL   // after calibration, before the fans spin up
 #define RUN_TIME_MS           20000UL  // fans off and servo centered after this
+#define TRIM_TEST_THRUST_PERCENT FSM_MOVE_THRUST_PERCENT  // TRIM_TEST: same as the
+                                      // straights, since the offset needed scales with thrust
 
 enum RunPhase { WAITING, RUNNING, DONE };
 #else
@@ -80,7 +85,14 @@ int main(){
         switch (phase) {
         case WAITING:
             if ((uint32_t)(now - phase_start_ms) >= START_DELAY_MS) {
+                #ifdef TRIM_TEST
+                // No FSM: fixed fans, servo at trim (see global.h)
+                pwm_set_duty(&OCR0A, 255, FSM_REGULAR_LIFT_PERCENT);
+                pwm_set_duty(&OCR0B, 255, TRIM_TEST_THRUST_PERCENT);
+                servo_set_angle(STEER_TRIM_DEG);
+                #else
                 fsm_init(sample.yaw_deg, now);  // thrust on, holds the starting heading
+                #endif
                 logger_start(now);  // EEPROM_LOG: an armed log records from here
                 phase = RUNNING;
                 phase_start_ms = now;
@@ -94,7 +106,9 @@ int main(){
                 last_servo_ms = now;
                 sample.ir1_cm = ifr_read(STEER_IR_LEFT_PIN);
                 sample.ir2_cm = ifr_read(STEER_IR_RIGHT_PIN);
+                #ifndef TRIM_TEST
                 fsm_update(sample.ir1_cm, sample.ir2_cm, sample.yaw_deg, now);
+                #endif
             }
             if ((uint32_t)(now - phase_start_ms) >= RUN_TIME_MS) {
                 pwm_set_duty(&OCR0A, 255, 0);

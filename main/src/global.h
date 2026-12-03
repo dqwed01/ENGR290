@@ -14,6 +14,13 @@
 // Off: sensor mode, fans off, sensors read for the streams/log below.
 #define COURSE_TEST
 
+// Trim check (needs COURSE_TEST too): the same start-up, but no FSM and no
+// steering. Lift on, Move thrust (TRIM_TEST_THRUST_PERCENT in main.ino), and
+// the servo held at STEER_TRIM_DEG for the whole run. Run it on open floor
+// with EEPROM_LOG and read the yaw: if it turns right (yaw falling), lower
+// STEER_TRIM_DEG; if it turns left, raise it.
+// #define TRIM_TEST
+
 // ---- Live stream over USB ---------------------------------------------------
 // One Serial Plotter line at 10 Hz with a section for each sensor enabled
 // here (see uart.h). Never blocks the main loop. Record with
