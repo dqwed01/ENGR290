@@ -71,9 +71,11 @@
 // The opening must be seen this long in a row (2 ticks), to ignore noise.
 #define FSM_CONFIRM_MS        40UL
 
-// No turn until both IRs have read a wall for this long on the current leg.
-// After a 180 the craft starts in the open past the divider tip, where one
-// side reads open (run12: a second turn right after Stop).
+// No turn until both IRs have read a close wall (STEER_IR_CLOSE_CM, 50 cm)
+// for this long on the current leg. After a 180 the craft starts in the open
+// past the divider tip, where one side reads long or open. run12: a second
+// turn right after Stop. run16: the right IR read 85 cm past the tip, which
+// used to count as a wall, then went over 85 -> a false turn.
 #define FSM_MOVE_MIN_MS       1500UL
 
 // ---- Turn ---------------------------------------------------------------------

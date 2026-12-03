@@ -34,11 +34,19 @@ static bool ir_valid(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
 }
 
-// Learns what left + right reads between two walls. Readings far from the
-// average either way (an opening, or pressed against a wall) are left out,
-// so they can't drag it
+// The wall beside the craft, as the steering sees it (STEER_IR_CLOSE_CM).
+// Longer valid readings look past the divider tip or into an opening
+static bool ir_close(float cm){
+    return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_CLOSE_CM;
+}
+
+// Learns what left + right reads between two walls. Only learns with both
+// walls close: right after a 180 one IR looks past the divider tip (run16:
+// 40 + 85 = 125 cm), and that first reading would set the average far too
+// high. Readings far from the average either way (an opening, or pressed
+// against a wall) are left out, so they can't drag it
 static void track_ir_sum(float left_cm, float right_cm){
-    if (!ir_valid(left_cm) || !ir_valid(right_cm)) return;
+    if (!ir_close(left_cm) || !ir_close(right_cm)) return;
     float sum = left_cm + right_cm;
     if (ir_sum_avg <= 0) {
         ir_sum_avg = sum;
@@ -139,8 +147,10 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         // Only look for an opening once this leg's corridor has been in view
         // for a while. After a 180 the craft starts in the open area past the
         // divider tip, where one side reads open (run12: R 99 cm -> a second
-        // turn as soon as FSM_MOVE_MIN_MS ran out)
-        if (walls_since_ms == 0 && ir_valid(ir_left_cm) && ir_valid(ir_right_cm))
+        // turn as soon as FSM_MOVE_MIN_MS ran out). Both walls must be close:
+        // run16 started the wait on a right reading of 85 cm past the tip,
+        // and it went over 85 again 1.9 s later -> false turn
+        if (walls_since_ms == 0 && ir_close(ir_left_cm) && ir_close(ir_right_cm))
             walls_since_ms = now_ms ? now_ms : 1;
         if (walls_since_ms == 0 || (uint32_t)(now_ms - walls_since_ms) < FSM_MOVE_MIN_MS) break;
         // In Move, turn_target is still the heading of this leg
