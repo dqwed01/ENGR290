@@ -13,14 +13,10 @@
 static FsmState state = FSM_MOVE;
 static uint32_t state_start_ms = 0;
 static uint32_t cond_since_ms = 0;  // when the exit condition became true, 0 = not true
-static float move_heading = 0;      // smoothed yaw while going straight
-static float turn_target = 0;       // heading of the next leg (entry +/-180)
+static float turn_target = 0;       // in Move: this leg's heading; from the turn on: the next leg's
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
 static float ir_sum_avg = 0;        // running average of left + right in Move, 0 = none yet
 static uint32_t walls_since_ms = 0; // when both IRs first saw a wall this leg, 0 = not yet
-
-// Per 20 ms tick: ~0.4 s time constant, averages out the steering's wobble
-#define MOVE_HEADING_ALPHA 0.05f
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -96,7 +92,6 @@ static void enter(FsmState next, uint32_t now_ms){
         // soon as both walls are in range. The outer wall is on the side
         // away from the turn (turn_dir 0 on the first leg: unknown)
         steer_init(turn_target, -turn_dir);
-        move_heading = turn_target;
         ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
         walls_since_ms = 0;
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
@@ -143,7 +138,6 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     switch (state) {
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
-        move_heading += MOVE_HEADING_ALPHA * (yaw_deg - move_heading);
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
         // Only look for an opening once this leg's corridor has been in view
@@ -160,9 +154,12 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         int8_t side = on_heading ? opening_side(ir_left_cm, ir_right_cm) : 0;
         if (confirmed(side != 0, now_ms)) {
             turn_dir = side;
-            // Measured from the smoothed heading so the steering's wobble at
-            // the moment of the turn doesn't skew the 180
-            turn_target = move_heading + turn_dir * 180.0f * STEER_YAW_SIGN;
+            // From this leg's heading (the start yaw, then +/-180 per turn),
+            // not the yaw now: on the floor's slope the craft holds the
+            // center with its nose ~20 deg into the slope, and a 180 from
+            // that leaning heading pointed the nose at the divider after
+            // left turns (run21: yaw 21 -> target ~200, ended at 198)
+            turn_target += turn_dir * 180.0f * STEER_YAW_SIGN;
             enter(FSM_BRAKE, now_ms);
             // Full deflection now, while the fans are off, so Rotate starts
             // without waiting for the servo to swing over

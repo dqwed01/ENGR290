@@ -44,7 +44,7 @@ state Move #E3F2FD {
 
 state Turn #FFF3E0 {
   state "Brake" as T_Brake : lift + thrust off, servo at full turn\nland at the opening: rotate from rest
-  state "Rotate" as T_Rotate : steer_to_heading(entry ±180°)\nP + yaw-rate damping\none continuous rotation
+  state "Rotate" as T_Rotate : steer_to_heading(leg heading ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Stop" as T_Stop : lift + thrust off, servo centered\nland and stop: next leg starts from rest
 
   [*] -down-> T_Brake
@@ -53,7 +53,7 @@ state Turn #FFF3E0 {
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
 }
 
-Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 25 cm over its running average,\nor one side > 85 cm (yaw within 20° of the leg),\nheld 40 ms; longer side = turn direction
+Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 25 cm over its running average,\nor one side > 85 cm (yaw within 30° of the leg),\nheld 40 ms; longer side = turn direction
 Turn -left-> Move : hold the new\nheading
 
 @enduml

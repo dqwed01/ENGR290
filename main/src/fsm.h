@@ -15,8 +15,10 @@
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
  * Rotate: one continuous 180 to the leg's heading +/-180 with
- *         steer_to_heading(). The course's U-turn is two 90 deg bends, but
- *         stopping at 90 stalled the spin, so it's done in one go.
+ *         steer_to_heading(). The leg's heading is the corridor's: the
+ *         start yaw, then +/-180 per turn, never the yaw at the opening.
+ *         The course's U-turn is two 90 deg bends, but stopping at 90
+ *         stalled the spin, so it's done in one go.
  * Stop:   both fans off, servo centered, so the craft lands and the next leg
  *         starts from rest. Otherwise the turn launched it down the return
  *         leg faster than it came in.
@@ -65,8 +67,10 @@
 
 // Ignore both rules while the yaw is more than this off the leg's heading:
 // crooked, one IR looks down the corridor and reads long (run1: false turn
-// 38 deg off; run5: 125 deg off).
-#define FSM_OPEN_MAX_OFF_DEG  20.0f
+// 38 deg off; run5: 125 deg off). On the floor's slope the craft leans up to
+// ~22 deg into it while staying centered (run23: 22.5 at the opening, which
+// only fired once the yaw dropped back to 19.7 under the old 20).
+#define FSM_OPEN_MAX_OFF_DEG  30.0f
 
 // The opening must be seen this long in a row (2 ticks), to ignore noise.
 #define FSM_CONFIRM_MS        40UL
