@@ -17,6 +17,10 @@ static float turn_target = 0;       // in Move: this leg's heading; from the tur
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
 static float ir_sum_avg = 0;        // running average of left + right in Move, 0 = none yet
 static uint32_t walls_since_ms = 0; // when both IRs first saw a wall this leg, 0 = not yet
+static bool cross_checked = false;  // Rotate has looked at the outer IR this turn
+static bool cross = false;          // the turn ended short: Cross after Stop
+static float cross_heading = 0;     // Cross: FSM_CROSS_ANGLE_DEG short of the 180
+static bool cross_back = false;     // Cross: far enough over, turning back to the leg
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -73,6 +77,11 @@ static bool confirmed(bool cond, uint32_t now_ms){
     return (uint32_t)(now_ms - cond_since_ms) >= FSM_CONFIRM_MS;
 }
 
+// The IR on the outer wall's side (away from the turn)
+static float outer_ir(float left_cm, float right_cm){
+    return (turn_dir > 0) ? right_cm : left_cm;
+}
+
 static bool heading_reached(float target_deg, float yaw_deg){
     return fabsf(yaw_deg - target_deg) <= FSM_TURN_DONE_DEG;
 }
@@ -106,6 +115,8 @@ static void enter(FsmState next, uint32_t now_ms){
         set_thrust(0);
         break;
     case FSM_TURN:
+        cross_checked = false;
+        cross = false;
         set_lift(FSM_TURN_LIFT_PERCENT);
         set_thrust(FSM_TURN_THRUST_PERCENT);
         break;
@@ -116,6 +127,13 @@ static void enter(FsmState next, uint32_t now_ms){
         set_lift(0);
         set_thrust(0);
         servo_set_angle(STEER_TRIM_DEG);
+        break;
+    case FSM_CROSS:
+        // Drive at an angle toward the outer wall, then turn back to the leg
+        cross_heading = turn_target - turn_dir * FSM_CROSS_ANGLE_DEG * STEER_YAW_SIGN;
+        cross_back = false;
+        set_lift(FSM_REGULAR_LIFT_PERCENT);
+        set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
     default:
         break;
@@ -181,6 +199,17 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             // lands: cut the fans FSM_STOP_LEAD_DEG early (or at once if
             // it's already past 180)
             float remaining = (turn_target - yaw_deg) * turn_dir * STEER_YAW_SIGN;  // > 0 until 180
+            // Once, FSM_CROSS_CHECK_DEG into the turn: the outer IR is about
+            // square to the return corridor's outer wall. Too far from it ->
+            // end the turn here and Cross over
+            if (!cross_checked && remaining <= 180.0f - FSM_CROSS_CHECK_DEG) {
+                cross_checked = true;
+                cross = outer_ir(ir_left_cm, ir_right_cm) > FSM_CROSS_CHECK_CM;
+                if (cross) {
+                    enter(FSM_STOP, now_ms);
+                    break;
+                }
+            }
             if (remaining <= FSM_STOP_LEAD_DEG ||
                 (heading_reached(turn_target, yaw_deg) && fabsf(imu_yaw_rate_dps()) < FSM_TURN_DONE_RATE) ||
                 timed_out(now_ms, FSM_TURN_TIMEOUT_MS))
@@ -190,8 +219,32 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
 
     case FSM_STOP:
         if (timed_out(now_ms, FSM_STOP_MS))
-            enter(FSM_MOVE, now_ms);  // lift and thrust back on, straight-line steering
+            // lift and thrust back on: cross over first if the turn ended short
+            enter(cross ? FSM_CROSS : FSM_MOVE, now_ms);
         break;
+
+    case FSM_CROSS: {
+        if (timed_out(now_ms, FSM_CROSS_TIMEOUT_MS)) {
+            enter(FSM_MOVE, now_ms);
+            break;
+        }
+        if (!cross_back) {
+            // Crossing: hold the angle until far enough over
+            steer_to_heading(cross_heading, yaw_deg, now_ms);
+            float outer_cm = outer_ir(ir_left_cm, ir_right_cm);
+            if (confirmed(ir_valid(outer_cm) && outer_cm <= FSM_CROSS_DONE_CM, now_ms))
+                cross_back = true;
+        } else {
+            // Turning back to the leg with the full turn deflection. Move's
+            // steering (max STEER_MAX_DEG) turned only 7 deg of the 60 in
+            // the 0.6 s it took to hit the outer wall (run26). The front fan
+            // also pushes the nose away from that wall while turning back
+            steer_to_heading(turn_target, yaw_deg, now_ms);
+            if (fabsf(yaw_deg - turn_target) <= STEER_IR_MAX_OFF_DEG)
+                enter(FSM_MOVE, now_ms);
+        }
+        break;
+    }
     }
 
     return state;

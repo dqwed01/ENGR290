@@ -1,6 +1,6 @@
 ' Hovercraft FSM — matches main/fsm.cpp (constants in main/src/fsm.h).
 ' Move and Turn are composite states. Turn's substates are FSM_BRAKE,
-' FSM_TURN and FSM_STOP in the code. The turn has a timeout so a missed reading can't
+' FSM_TURN, FSM_STOP and FSM_CROSS in the code. The turn has a timeout so a missed reading can't
 ' leave the craft spinning in place.
 ' The bar check (lift fan off) is planned but not implemented yet.
 
@@ -46,11 +46,14 @@ state Turn #FFF3E0 {
   state "Brake" as T_Brake : lift + thrust off, servo at full turn\nland at the opening: rotate from rest
   state "Rotate" as T_Rotate : steer_to_heading(leg heading ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Stop" as T_Stop : lift + thrust off, servo centered\nland and stop: next leg starts from rest
+  state "Cross" as T_Cross : steer_to_heading(leg heading ±120°)\nnose 60° toward the outer wall\ndrive over until the outer IR reads ≤ 45 cm,\nthen steer_to_heading(leg heading)\nuntil within 20° (or 5 s timeout)
 
   [*] -down-> T_Brake
   T_Brake -down-> T_Rotate : after FSM_BRAKE_MS
-  T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)
+  T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)\nor **short**: at 135°, outer IR > 48 cm
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
+  T_Stop -right-> T_Cross : short,\nafter FSM_STOP_MS
+  T_Cross -down-> [*] : turned back
 }
 
 Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 25 cm over its running average,\nor one side > 85 cm (yaw within 30° of the leg),\nheld 40 ms; longer side = turn direction

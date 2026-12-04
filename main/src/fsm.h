@@ -8,6 +8,7 @@
  * The bar check (lift fan off) isn't implemented yet.
  *
  *   Move -> Brake -> Rotate -> Stop -> Move
+ *                              Stop -> Cross -> Move  (turn ended short)
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
  *         (the turn condition below); the open side is the turn direction.
@@ -22,6 +23,16 @@
  * Stop:   both fans off, servo centered, so the craft lands and the next leg
  *         starts from rest. Otherwise the turn launched it down the return
  *         leg faster than it came in.
+ * Cross:  only when Rotate found the craft short of the return corridor
+ *         (see FSM_CROSS_CHECK_CM): Rotate stops at FSM_CROSS_CHECK_DEG,
+ *         and Cross turns the nose FSM_CROSS_ANGLE_DEG off the new leg
+ *         toward the outer wall and drives that way until the outer IR
+ *         (about square to the wall) says the craft is far enough over. It
+ *         then turns back to within STEER_IR_MAX_OFF_DEG of the leg's
+ *         heading with the full turn deflection, and Move takes over.
+ *         The floor slopes partway down the straight and pushes the craft
+ *         right: right turns end ~40 cm from the outer wall, left turns
+ *         52-72 cm, over the divider tip line (run19-22).
  *
  * Landing takes ~0.75-0.8 s after the fans cut; getting moving again takes
  * ~1.1-1.2 s after the lift comes back on (run12, run13).
@@ -113,6 +124,47 @@
 //    spin in place forever. run12 took 4.5 s.
 #define FSM_TURN_TIMEOUT_MS   5000UL
 
+// ---- Cross (turn ended short of the return corridor) -------------------------
+// The outer IR (the side away from the turn) is 55 deg off the nose, so
+// ~35 deg before the end of the 180 it points straight at the return
+// corridor's outer wall and reads the craft's real distance from it.
+
+// How far into the turn Rotate checks the outer IR once, and stops there if
+// the craft is short. At 135 the IR is 10 deg short of square to the wall.
+// Earlier it starts to see the top wall instead (run24 at 110-125: 35-50 cm
+// off the top wall, which would pass as "not short"). The leftover spin
+// after the cut carries on ~20-30 deg (run23: 155 -> 186, run24: 136 -> 158).
+#define FSM_CROSS_CHECK_DEG   135.0f
+
+// The angle Cross drives at, off the new leg toward the outer wall. Steeper
+// moves the craft over in less distance down the course: the turn leaves it
+// right above the divider tip. 35 needed ~36 cm down the course for ~25 cm
+// over and ran into the tip (run24: inner IR 8-12 cm for 1 s while it
+// scraped past); 60 needs ~14 cm. At 60 the outer IR is 25 deg past square
+// to the wall, so it reads ~10% long (35 -> ~32 cm away).
+// Still clips the tip: raise. Over 70 the IR starts losing the wall.
+#define FSM_CROSS_ANGLE_DEG   60.0f
+
+// At the check, an outer IR reading over this means the craft is short.
+// Seen at 135-150 deg into the turn: right turns (cleared) 33-41 cm, left
+// turns (over the tip line) 52-72 cm (run12-14, run19-22). A reading past
+// STEER_IR_MAX_CM counts as short too. A failed read (-1) doesn't.
+// Example (run22): R 72 at 135 deg -> short -> Stop now, then Cross.
+#define FSM_CROSS_CHECK_CM    48.0f
+
+// Cross stops crossing and turns back once the outer IR reads this or less
+// (for FSM_CONFIRM_MS). The craft keeps sliding toward the outer wall while
+// it turns back, so stop early: run26 had cleared the tip by R 46 (inner IR
+// open), and ending at 35 put the nose into the outer wall 0.6 s later.
+// Example (run26): R 73 at the check -> crosses until R 45 -> turns back.
+// Hits the outer wall: raise. Clips the tip while turning back: lower.
+#define FSM_CROSS_DONE_CM     45.0f
+
+// Give up on Cross after this long and go to Move anyway. Covers ~1.1-1.2 s
+// of lift spin-up from rest, the crossing and the turn back. run27 took
+// 3.45 s in all (~1 s of it spin-up), too close to the old 4000.
+#define FSM_CROSS_TIMEOUT_MS  5000UL
+
 // Stop: fans off this long after the 180 so the craft lands and the next leg
 // starts from rest. Too short and the turn launches the craft down the
 // next leg. 400 set by hand on the craft.
@@ -122,7 +174,8 @@ enum FsmState {
     FSM_MOVE = 0,
     FSM_BRAKE,
     FSM_TURN,
-    FSM_STOP
+    FSM_STOP,
+    FSM_CROSS
 };
 
 // Start in Move holding yaw_deg. Sets both fans. Call after
