@@ -26,6 +26,7 @@
 static float held_yaw = 0;        // heading to hold in STEER_HEADING mode
 static float leg_yaw = 0;         // heading of this leg, from steer_init()
 static SteerMode mode = STEER_IR;
+static int8_t outer_side = 0;     // +1 = left, -1 = right, 0 = unknown (first leg)
 
 // Sideways damping: how fast the IR error (or the followed wall's distance)
 // is changing, smoothed. Mostly the craft's sideways speed
@@ -74,6 +75,29 @@ static bool both_close(float left_cm, float right_cm){
            right_cm >= STEER_IR_MIN_CM && right_cm <= limit;
 }
 
+// In range for following the outer wall from far away (STEER_IR_MAX_CM)
+static bool valid_far(float cm){
+    return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
+}
+
+// Wall follow, as a turn-right amount. Keep STEER_WALL_CM from the wall:
+// further -> steer toward it, closer -> away. far caps the pull toward it at
+// STEER_FAR_WALL_MAX_DEG (outer wall seen past STEER_IR_CLOSE_CM).
+static float follow_wall(bool left_wall, float cm, bool far, float yaw_ccw, uint32_t now_ms){
+    float pull = STEER_KP_WALL * (cm - STEER_WALL_CM);  // > 0: too far, steer toward
+    if (far && pull > STEER_FAR_WALL_MAX_DEG) pull = STEER_FAR_WALL_MAX_DEG;
+    // Damping: closing on the wall fast -> steer away harder
+    pull += STEER_KD_WALL * lateral_rate(left_wall ? LAT_LEFT_WALL : LAT_RIGHT_WALL, cm, now_ms);
+    // Toward the left wall is a left (negative) turn
+    float turn_right = left_wall ? -pull : pull;
+    // ...and steer back toward the leg's heading, so it slides over
+    // roughly parallel instead of pointing at the wall (run17: 18 deg
+    // into the left wall at 22 cm, and the distance alone gave only
+    // 4 deg of correction)
+    turn_right += STEER_KP_HEADING * (yaw_ccw - leg_yaw);
+    return turn_right;
+}
+
 static float clampf(float x, float limit){
     if (x > limit)  return limit;
     if (x < -limit) return -limit;
@@ -93,9 +117,10 @@ static float apply(float turn_right, float limit_deg){
     return angle;
 }
 
-void steer_init(float yaw_deg){
+void steer_init(float yaw_deg, int8_t outer){
     held_yaw = STEER_YAW_SIGN * yaw_deg;
     leg_yaw = held_yaw;
+    outer_side = outer;
     // Not IR balance yet: it has to start below the lower hysteresis limit
     // (after a 180 the inner IR can read ~50 cm past the divider tip)
     mode = STEER_HEADING;
@@ -129,24 +154,24 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         mode = STEER_WALL;
         // Only one wall beside the craft (run15: after the 180 the right IR
         // looked past the divider tip, read 70-90 cm, and IR balance steered
-        // into the tip). Keep STEER_WALL_CM from that wall (the nearer one
-        // if both are inside the hysteresis band): further than that ->
-        // steer toward it, closer -> away
+        // into the tip). Follow that wall (the nearer one if both are inside
+        // the hysteresis band)
         bool left_wall = ir_close(ir_left_cm) &&
                          (!ir_close(ir_right_cm) || ir_left_cm <= ir_right_cm);
-        // Damping: closing on the wall fast -> steer away harder
-        if (left_wall) {
-            turn_right -= STEER_KP_WALL * (ir_left_cm - STEER_WALL_CM);
-            turn_right -= STEER_KD_WALL * lateral_rate(LAT_LEFT_WALL, ir_left_cm, now_ms);
-        } else {
-            turn_right += STEER_KP_WALL * (ir_right_cm - STEER_WALL_CM);
-            turn_right += STEER_KD_WALL * lateral_rate(LAT_RIGHT_WALL, ir_right_cm, now_ms);
-        }
-        // ...and steer back toward the leg's heading, so it slides over
-        // roughly parallel instead of pointing at the wall (run17: 18 deg
-        // into the left wall at 22 cm, and the distance alone gave only
-        // 4 deg of correction)
-        turn_right += STEER_KP_HEADING * (yaw_ccw - leg_yaw);
+        turn_right += follow_wall(left_wall, left_wall ? ir_left_cm : ir_right_cm,
+                                  false, yaw_ccw, now_ms);
+        held_yaw = yaw_ccw;
+    } else if (outer_side != 0 &&
+               valid_far((outer_side > 0) ? ir_left_cm : ir_right_cm)) {
+        mode = STEER_WALL;
+        // No wall close, but the outer wall is in range: after a 180 the
+        // craft sits over the divider tip line, ~30 cm too far from it, and
+        // heading hold drove straight down that line (run19, run21). Only
+        // the outer side is trusted this far out: the inner IR looks past
+        // the tip (run15)
+        bool left_wall = outer_side > 0;
+        turn_right += follow_wall(left_wall, left_wall ? ir_left_cm : ir_right_cm,
+                                  true, yaw_ccw, now_ms);
         held_yaw = yaw_ccw;
     } else {
         mode = STEER_HEADING;

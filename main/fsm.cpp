@@ -93,8 +93,9 @@ static void enter(FsmState next, uint32_t now_ms){
     switch (next) {
     case FSM_MOVE:
         // Hold the ideal heading of the new leg; IR balance takes over as
-        // soon as both walls are in range
-        steer_init(turn_target);
+        // soon as both walls are in range. The outer wall is on the side
+        // away from the turn (turn_dir 0 on the first leg: unknown)
+        steer_init(turn_target, -turn_dir);
         move_heading = turn_target;
         ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
         walls_since_ms = 0;
@@ -134,6 +135,7 @@ static void enter(FsmState next, uint32_t now_ms){
 
 void fsm_init(float yaw_deg, uint32_t now_ms){
     turn_target = yaw_deg;  // enter(FSM_MOVE) holds this
+    turn_dir = 0;           // no turn yet: no outer wall side
     enter(FSM_MOVE, now_ms);
 }
 

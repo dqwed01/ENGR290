@@ -21,6 +21,10 @@
  *     it slides over instead of pointing at the wall. Right after a 180 the
  *     inner IR looks past the divider tip, and balancing against that long
  *     reading steered the craft into the tip (run15).
+ *     After a turn it also follows the outer wall (the side away from the
+ *     turn, given to steer_init()) when no wall is close but the outer IR
+ *     still reads one, up to STEER_IR_MAX_CM: the 180 leaves the craft over
+ *     the divider tip line, ~30 cm too far from it (run19, run21).
  *   Heading hold: no wall close (an opening), or the craft is more than
  *     STEER_IR_MAX_OFF_DEG off the leg: hold a heading instead.
  * steer_to_heading() (turning): P on the heading error + yaw-rate damping.
@@ -104,6 +108,16 @@
 // Example: closing on the wall at 15 cm/s -> 15 deg of steer away.
 #define STEER_KD_WALL        1.0f
 
+// Wall follow on the outer wall when it's further than STEER_IR_CLOSE_CM
+// (after a turn): the most servo deg of pull toward it. Uncapped, 70 cm
+// would ask for (70 - 25) x 1.5 = 67 deg, swinging the nose past
+// STEER_IR_MAX_OFF_DEG. With the heading pull at 1 deg per deg, the nose
+// settles about this many deg toward the wall and the craft slides over.
+// Example (run21, after the 180): outer IR 63 cm -> 57 deg, capped to 15
+// -> nose ~15 deg toward the outer wall. Under 50 cm the normal wall follow
+// takes over. Too slow to cross: raise (keep under STEER_IR_MAX_OFF_DEG).
+#define STEER_FAR_WALL_MAX_DEG 15.0f
+
 // IR balance only makes sense roughly lined up with the corridor. Further
 // than this off the leg's heading (set by steer_init()), steer back to that
 // heading instead. run3 came out of a turn 35 deg off, and IR balance
@@ -145,12 +159,15 @@ enum SteerMode {
     STEER_IR = 0,     // both walls close: IR balance + yaw damping
     STEER_HEADING,    // no wall close: hold last good yaw. Or off the
                       // leg's heading: steer back to it
-    STEER_WALL        // one wall close: keep STEER_WALL_CM from it
+    STEER_WALL        // one wall close, or only the outer wall in range
+                      // after a turn: keep STEER_WALL_CM from it
 };
 
-// Call once after hovercraft_init(). Centers the servo (plus trim) and uses
+// Call at the start of each leg. Centers the servo (plus trim) and uses
 // yaw_deg as the initial heading to hold and as the leg's heading.
-void steer_init(float yaw_deg);
+// outer_side: the side of the outer wall after a turn, +1 = left,
+// -1 = right; 0 when unknown (first leg).
+void steer_init(float yaw_deg, int8_t outer_side);
 
 // Call at a fixed period (e.g. every 20 ms). ir_left_cm / ir_right_cm come
 // from ifr_read() (-1 on a failed read), yaw_deg is the integrated yaw from
