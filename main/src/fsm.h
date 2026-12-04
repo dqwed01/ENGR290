@@ -44,7 +44,7 @@
 // Thrust during Rotate. Lower = less sideways shove (the fan is at the
 // front, so turning also pushes the craft toward the turn side), but a
 // slower spin.
-#define FSM_TURN_THRUST_PERCENT   60
+#define FSM_TURN_THRUST_PERCENT   80
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
