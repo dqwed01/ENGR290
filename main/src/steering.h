@@ -67,14 +67,14 @@
 
 // Servo deg per deg/s of yaw rate (damping). Too low: it weaves. Too high:
 // slow to correct.
-#define STEER_KD_YAW_RATE    0.25f
+#define STEER_KD_YAW_RATE    0.30f
 
 // Servo deg per deg of heading error, in heading-hold mode.
 #define STEER_KP_HEADING     1.0f
 
 // Max servo deflection going straight. Keeps most of the thrust pointing
 // forward.
-#define STEER_MAX_DEG        35.0f
+#define STEER_MAX_DEG        45.0f
 
 // A reading counts as "the wall beside the craft" only up to this. Longer
 // readings are looking past something (the divider tip, down an opening).

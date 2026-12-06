@@ -23,7 +23,7 @@ jobs:
       - name: Compile sketch
         uses: arduino/compile-sketches@v1
         with:
-          fqbn: arduino:avr:nano:cpu=atmega328old
+          fqbn: arduino:avr:nano:cpu=atmega328  # new-bootloader Nano
           platforms: |
             - name: arduino:avr
           sketch-paths: |

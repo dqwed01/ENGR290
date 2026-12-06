@@ -44,7 +44,7 @@
 
 // ---- Fans (percent duty) -----------------------------------------------------
 // Lift while going straight.
-#define FSM_REGULAR_LIFT_PERCENT  80
+#define FSM_REGULAR_LIFT_PERCENT  70
 
 // Lift during Rotate. Less lift = more skirt friction, so the craft slides
 // less while it spins, but too little and it won't rotate.
@@ -52,12 +52,12 @@
 
 // Thrust while going straight. Lower = slower down the leg and less speed to
 // carry into the turn, but a slower run overall.
-#define FSM_MOVE_THRUST_PERCENT   60
+#define FSM_MOVE_THRUST_PERCENT   50
 
 // Thrust during Rotate. Lower = less sideways shove (the fan is at the
 // front, so turning also pushes the craft toward the turn side), but a
 // slower spin.
-#define FSM_TURN_THRUST_PERCENT   80
+#define FSM_TURN_THRUST_PERCENT   70
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
@@ -71,7 +71,9 @@
 
 // How far above the running average the sum must jump. Seen on the course:
 // ~42 cm in the corridor, 84-121 cm at the opening (run11-13).
-#define FSM_OPEN_SUM_CM       25.0f
+// run30 (sum 36-42 in the corridor): +25 fired at 6.48 s and the craft slid
+// into the top wall; +15 would have fired at 6.24 s.
+#define FSM_OPEN_SUM_CM       15.0f
 
 // Running-average weight per 20 ms tick: ~1 s time constant.
 #define FSM_SUM_ALPHA         0.02f
