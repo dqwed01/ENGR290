@@ -21,6 +21,7 @@ static bool cross_checked = false;  // Rotate has looked at the outer IR this tu
 static bool cross = false;          // the turn ended short: Cross after Stop
 static float cross_heading = 0;     // Cross: FSM_CROSS_ANGLE_DEG short of the 180
 static bool cross_back = false;     // Cross: far enough over, turning back to the leg
+static bool advanced = false;       // this turn has already been through Advance
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -128,6 +129,15 @@ static void enter(FsmState next, uint32_t now_ms){
         set_thrust(0);
         servo_set_angle(STEER_TRIM_DEG);
         break;
+    case FSM_ADVANCE:
+        // Straight ahead: servo centered, no steering. steer_update() here
+        // saw the outer wall over 25 cm and pulled the nose toward it, away
+        // from the turn
+        advanced = true;
+        servo_set_angle(STEER_TRIM_DEG);
+        set_lift(FSM_REGULAR_LIFT_PERCENT);
+        set_thrust(FSM_ADVANCE_THRUST_PERCENT);
+        break;
     case FSM_CROSS:
         // Drive at an angle toward the outer wall, then turn back to the leg
         cross_heading = turn_target - turn_dir * FSM_CROSS_ANGLE_DEG * STEER_YAW_SIGN;
@@ -178,6 +188,7 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             // that leaning heading pointed the nose at the divider after
             // left turns (run21: yaw 21 -> target ~200, ended at 198)
             turn_target += turn_dir * 180.0f * STEER_YAW_SIGN;
+            advanced = false;
             enter(FSM_BRAKE, now_ms);
             // Full deflection now, while the fans are off, so Rotate starts
             // without waiting for the servo to swing over
@@ -187,9 +198,26 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     }
 
     case FSM_BRAKE:
-        if (timed_out(now_ms, FSM_BRAKE_MS))
-            enter(FSM_TURN, now_ms);  // rotate from (nearly) rest
+        if (timed_out(now_ms, FSM_BRAKE_MS)) {
+            // Landed. Outer IR still long on the first Brake: stopped short,
+            // go straight a bit more. Otherwise rotate from (nearly) rest
+            if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
+                enter(FSM_ADVANCE, now_ms);
+            else
+                enter(FSM_TURN, now_ms);
+        }
         break;
+
+    case FSM_ADVANCE: {
+        float outer_cm = outer_ir(ir_left_cm, ir_right_cm);
+        if (confirmed(ir_valid(outer_cm) && outer_cm < FSM_ADVANCE_CM, now_ms) ||
+            timed_out(now_ms, FSM_ADVANCE_TIMEOUT_MS)) {
+            enter(FSM_BRAKE, now_ms);
+            // Full deflection again while landing, like the first Brake
+            steer_to_heading(turn_target, yaw_deg, now_ms);
+        }
+        break;
+    }
 
     case FSM_TURN:
         // Both 90 deg bends in one rotation: no stop at 90 in between

@@ -8,6 +8,7 @@
  * The bar check (lift fan off) isn't implemented yet.
  *
  *   Move -> Brake -> Rotate -> Stop -> Move
+ *           Brake -> Advance -> Brake               (short of the top, once)
  *                              Stop -> Cross -> Move  (turn ended short)
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
@@ -15,6 +16,10 @@
  * Brake:  both fans off, servo already at full turn, so the craft lands and
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
+ * Advance: only when the first Brake landed with the outer IR (the side
+ *         away from the turn) over FSM_ADVANCE_CM: fans back on, servo
+ *         centered (no steering), straight ahead until it reads under that, then
+ *         Brake again and Rotate. At most once per turn.
  * Rotate: one continuous 180 to the leg's heading +/-180 with
  *         steer_to_heading(). The leg's heading is the corridor's: the
  *         start yaw, then +/-180 per turn, never the yaw at the opening.
@@ -102,6 +107,23 @@
 // 500 set by hand on the craft.
 #define FSM_BRAKE_MS          500UL
 
+// Advance: after the first Brake, an outer IR reading over this means the
+// craft stopped short of where it should turn: go straight until it reads
+// under it, then Brake again. A reading past STEER_IR_MAX_CM counts as over,
+// a failed read (-1) doesn't.
+// For scale (run30, left turn): the outer (right) IR read 16-17 cm the whole
+// way up the corridor and at the Brake, so it wouldn't have advanced.
+// Advances when it shouldn't: raise. Turns too early: lower.
+#define FSM_ADVANCE_CM        20.0f
+
+// Thrust while advancing. The craft starts from rest and lands again
+// right after, so lower = less slide after the second Brake.
+#define FSM_ADVANCE_THRUST_PERCENT 50
+
+// Give up on Advance after this long and Brake anyway. Covers the ~1.1-1.2 s
+// of lift spin-up from rest plus the move.
+#define FSM_ADVANCE_TIMEOUT_MS 3000UL
+
 // ---- When the 180 ends (Rotate -> Stop) ---------------------------------------
 // Every tick of Rotate checks three ways to end the turn. The first one
 // that's true cuts the fans and goes to Stop.
@@ -177,7 +199,8 @@ enum FsmState {
     FSM_BRAKE,
     FSM_TURN,
     FSM_STOP,
-    FSM_CROSS
+    FSM_CROSS,
+    FSM_ADVANCE
 };
 
 // Start in Move holding yaw_deg. Sets both fans. Call after
