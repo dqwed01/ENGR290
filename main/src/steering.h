@@ -135,6 +135,15 @@
 // run8 at 60: slid too far over and the tail hit the outer top corner.
 #define STEER_TURN_MAX_DEG   75.0f
 
+// Max deflection while the turn still has to go left. At the same
+// deflection the craft pivots much harder to the left, with less forward
+// motion, and comes around onto the divider tip (seen on the craft). With
+// the trim (-3) the servo went to -78 on left turns but only +72 on right
+// ones. 55 -> servo -58. Braking (the servo reversed) and right turns keep
+// STEER_TURN_MAX_DEG.
+// Still too sharp / hits the tip: lower. Swings too wide into the top wall: raise.
+#define STEER_TURN_LEFT_MAX_DEG 55.0f
+
 // Servo deg per deg/s of yaw rate (damping), in turns. The servo starts
 // reversing (braking) when the rate exceeds KP_TURN / KD_TURN x the angle
 // left, i.e. 1.25 x angle left: at 165 deg/s that's 130 deg before the end.

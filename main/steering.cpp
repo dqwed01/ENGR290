@@ -199,6 +199,10 @@ float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms){
     // Left of the target (CCW error > 0) -> turn right, and damp the rotation
     float error_ccw = STEER_YAW_SIGN * (yaw_deg - target_yaw_deg);
     float turn_right = STEER_KP_TURN * error_ccw + STEER_KD_TURN * yaw_rate_ccw();
+    // Target to the left and steering left: the smaller left limit. A right
+    // turn braking with the servo reversed to the left keeps the full limit
+    if (error_ccw < 0 && turn_right < -STEER_TURN_LEFT_MAX_DEG)
+        turn_right = -STEER_TURN_LEFT_MAX_DEG;
     return apply(turn_right, STEER_TURN_MAX_DEG);
 }
 
