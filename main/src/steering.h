@@ -142,7 +142,7 @@
 // ones. 55 -> servo -58. Braking (the servo reversed) and right turns keep
 // STEER_TURN_MAX_DEG.
 // Still too sharp / hits the tip: lower. Swings too wide into the top wall: raise.
-#define STEER_TURN_LEFT_MAX_DEG 55.0f
+#define STEER_TURN_LEFT_MAX_DEG 50.0f
 
 // Servo deg per deg/s of yaw rate (damping), in turns. The servo starts
 // reversing (braking) when the rate exceeds KP_TURN / KD_TURN x the angle

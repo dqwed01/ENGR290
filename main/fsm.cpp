@@ -22,6 +22,7 @@ static bool cross = false;          // the turn ended short: Cross after Stop
 static float cross_heading = 0;     // Cross: FSM_CROSS_ANGLE_DEG short of the 180
 static bool cross_back = false;     // Cross: far enough over, turning back to the leg
 static bool advanced = false;       // this turn has already been through Advance
+static bool with_slope = FSM_FIRST_LEG_WITH_SLOPE;  // turn_target's leg goes downhill
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -29,6 +30,17 @@ static void set_thrust(uint8_t percent){
 
 static void set_lift(uint8_t percent){
     pwm_set_duty(&OCR0A, 255, percent);  // lift fan
+}
+
+// Lift for the leg the craft is on now (turn_target's leg): see
+// FSM_LIFT_WITH_SLOPE_PERCENT in fsm.h
+static uint8_t leg_lift(){
+    return with_slope ? FSM_LIFT_WITH_SLOPE_PERCENT : FSM_LIFT_AGAINST_SLOPE_PERCENT;
+}
+
+// Thrust for the leg the craft is on now, like leg_lift()
+static uint8_t leg_thrust(){
+    return with_slope ? FSM_THRUST_WITH_SLOPE_PERCENT : FSM_THRUST_AGAINST_SLOPE_PERCENT;
 }
 
 static bool ir_valid(float cm){
@@ -104,8 +116,8 @@ static void enter(FsmState next, uint32_t now_ms){
         steer_init(turn_target, -turn_dir);
         ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
         walls_since_ms = 0;
-        set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
-        set_thrust(FSM_MOVE_THRUST_PERCENT);
+        set_lift(leg_lift());  // this leg's lift: with or against the slope
+        set_thrust(leg_thrust());
         break;
     case FSM_BRAKE:
         // Land at the opening so friction kills the leg's forward speed: in
@@ -135,15 +147,16 @@ static void enter(FsmState next, uint32_t now_ms){
         // from the turn
         advanced = true;
         servo_set_angle(STEER_TRIM_DEG);
-        set_lift(FSM_REGULAR_LIFT_PERCENT);
+        // Still on the leg that's ending: the flip already happened at the opening
+        set_lift(with_slope ? FSM_LIFT_AGAINST_SLOPE_PERCENT : FSM_LIFT_WITH_SLOPE_PERCENT);
         set_thrust(FSM_ADVANCE_THRUST_PERCENT);
         break;
     case FSM_CROSS:
         // Drive at an angle toward the outer wall, then turn back to the leg
         cross_heading = turn_target - turn_dir * FSM_CROSS_ANGLE_DEG * STEER_YAW_SIGN;
         cross_back = false;
-        set_lift(FSM_REGULAR_LIFT_PERCENT);
-        set_thrust(FSM_MOVE_THRUST_PERCENT);
+        set_lift(leg_lift());  // already on the new leg
+        set_thrust(leg_thrust());
         break;
     default:
         break;
@@ -159,6 +172,7 @@ static void enter(FsmState next, uint32_t now_ms){
 void fsm_init(float yaw_deg, uint32_t now_ms){
     turn_target = yaw_deg;  // enter(FSM_MOVE) holds this
     turn_dir = 0;           // no turn yet: no outer wall side
+    with_slope = FSM_FIRST_LEG_WITH_SLOPE;
     enter(FSM_MOVE, now_ms);
 }
 
@@ -188,6 +202,7 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             // that leaning heading pointed the nose at the divider after
             // left turns (run21: yaw 21 -> target ~200, ended at 198)
             turn_target += turn_dir * 180.0f * STEER_YAW_SIGN;
+            with_slope = !with_slope;  // the next leg runs the other way on the slope
             advanced = false;
             enter(FSM_BRAKE, now_ms);
             // Full deflection now, while the fans are off, so Rotate starts
@@ -201,9 +216,9 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         if (timed_out(now_ms, FSM_BRAKE_MS)) {
             // Landed. Outer IR still long on the first Brake: stopped short,
             // go straight a bit more. Otherwise rotate from (nearly) rest
-            if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
-                enter(FSM_ADVANCE, now_ms);
-            else
+            // if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
+            //     enter(FSM_ADVANCE, now_ms);
+            // else
                 enter(FSM_TURN, now_ms);
         }
         break;
@@ -277,3 +292,4 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
 
     return state;
 }
+ 

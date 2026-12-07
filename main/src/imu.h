@@ -59,4 +59,31 @@ float imu_yaw_rate_dps();
 // constant. Lower = smoother but more lag. Servo still jitters: lower it
 #define IMU_RATE_ALPHA  0.3f
 
+/*
+ * Floor slope and forward acceleration, for the lift limiter in fsm.cpp.
+ *
+ * While the craft hovers, the accelerometer can't see the floor's slope: it
+ * reads only the fan, drag and skirt forces, the same downhill as uphill.
+ * It only sees the slope while the craft sits still. So imu_level_anchor()
+ * takes the slope from the accelerometer while still, and imu_read() turns
+ * it with the gyro from then on (yaw for the 180s, pitch and roll for
+ * changes in the floor). Gyro bias makes it drift a little: call
+ * imu_level_anchor() again whenever the craft is still.
+ */
+// Call only while the craft has been still for ~0.5 s (fans off, landed).
+void imu_level_anchor();
+
+// The center of mass's real forward acceleration, gravity removed, in g.
+// + = speeding up toward the nose. Integrate it for a speed estimate.
+float imu_forward_accel_g();
+
+// How hard the floor's slope pulls the craft toward its nose, in g
+// (~ slope in rad: 0.017 g = 1 deg). + = facing downhill.
+float imu_forward_slope_g();
+
+// Smoothing on the accelerometer for imu_level_anchor(), per 100 Hz sample:
+// 0.05 -> ~0.2 s time constant
+#define IMU_LEVEL_ALPHA  0.05f
+
 #endif
+ 

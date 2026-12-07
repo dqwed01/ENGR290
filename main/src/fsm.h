@@ -48,8 +48,23 @@
  */
 
 // ---- Fans (percent duty) -----------------------------------------------------
-// Lift while going straight.
+// Lift while going straight. Used by TRIM_TEST (main.ino) and as the base
+// for the two per-direction values below.
 #define FSM_REGULAR_LIFT_PERCENT  70
+
+// The floor isn't level, so the craft goes faster down one leg than the
+// other. Every turn is a 180, so the legs alternate: with the slope, against
+// it, with it... Each leg gets its own lift (Move, plus Advance and Cross,
+// which run on the same legs). Less lift = more skirt friction = slower.
+// Too slow going against the slope: raise FSM_LIFT_AGAINST_SLOPE_PERCENT.
+// Too fast going with it: lower FSM_LIFT_WITH_SLOPE_PERCENT.
+// Set both to FSM_REGULAR_LIFT_PERCENT to go back to one lift for every leg.
+#define FSM_LIFT_WITH_SLOPE_PERCENT     80   // downhill legs
+#define FSM_LIFT_AGAINST_SLOPE_PERCENT  85   // uphill legs
+
+// 1 if the first leg (from the start position) goes with the slope
+// (downhill, the faster one), 0 if it goes against it. Flips on every 180.
+#define FSM_FIRST_LEG_WITH_SLOPE   0
 
 // Lift during Rotate. Less lift = more skirt friction, so the craft slides
 // less while it spins, but too little and it won't rotate.
@@ -58,6 +73,14 @@
 // Thrust while going straight. Lower = slower down the leg and less speed to
 // carry into the turn, but a slower run overall.
 #define FSM_MOVE_THRUST_PERCENT   50
+
+// Thrust per leg, like the lift above: lower going with the slope (downhill)
+// so the craft doesn't build up as much speed, higher going against it.
+// Used in Move and Cross; flips on every 180 with the lift, set by
+// FSM_FIRST_LEG_WITH_SLOPE. Set both to FSM_MOVE_THRUST_PERCENT for one
+// thrust on every leg. (Advance keeps FSM_ADVANCE_THRUST_PERCENT.)
+#define FSM_THRUST_WITH_SLOPE_PERCENT     35   // downhill legs
+#define FSM_THRUST_AGAINST_SLOPE_PERCENT  50   // uphill legs
 
 // Thrust during Rotate. Lower = less sideways shove (the fan is at the
 // front, so turning also pushes the craft toward the turn side), but a
@@ -213,3 +236,4 @@ void fsm_init(float yaw_deg, uint32_t now_ms);
 FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
 
 #endif
+ 

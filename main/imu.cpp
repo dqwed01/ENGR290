@@ -408,6 +408,16 @@ static float last_w = 0;          // previous yaw rate (rad/s), for alpha
 static bool have_last_w = false;
 static float yaw_rate_filt_dps = 0;  // imu_yaw_rate_dps(), smoothed every sample
 
+// Floor slope tracking for the lift limiter (see imu_level_anchor() in imu.h).
+// up_* is what the accelerometer reads when the craft sits still: gravity's
+// "up" in the IMU's frame, in g. It's set from the (smoothed) accelerometer
+// by imu_level_anchor() and then turned with the gyro on every sample, since
+// while hovering the accelerometer can't see the slope (see imu.h)
+static float up_x = 0, up_y = 0, up_z = 1, up_mag = 1;
+static float acc_filt_x = 0, acc_filt_y = 0, acc_filt_z = 1;
+static bool have_acc_filt = false;
+static float fwd_accel_g = 0;        // imu_forward_accel_g()
+
 MPU6050Status imu_init(){
     MPU6050Status result = mpu6050_init();
     // +/-500 deg/s: the U-turn reaches ~235 deg/s (run1.csv), right at the
@@ -469,6 +479,34 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
             s.ax_g += IMU_OFFSET_X_M * w * w * inv_g;
             s.ay_g -= IMU_OFFSET_X_M * alpha * inv_g;
 
+            // Smoothed accel, only used by imu_level_anchor() while still
+            if (!have_acc_filt) {
+                acc_filt_x = s.ax_g; acc_filt_y = s.ay_g; acc_filt_z = s.az_g;
+                have_acc_filt = true;
+            } else {
+                acc_filt_x += IMU_LEVEL_ALPHA * (s.ax_g - acc_filt_x);
+                acc_filt_y += IMU_LEVEL_ALPHA * (s.ay_g - acc_filt_y);
+                acc_filt_z += IMU_LEVEL_ALPHA * (s.az_g - acc_filt_z);
+            }
+            // Turn "up" with the craft: it's fixed to the floor, the craft
+            // rotates under it, so d(up)/dt = up x w. Then put the length back
+            // (this first-order step grows it slightly, mostly in the 180s)
+            {
+                float wx = s.gx_dps * deg_to_rad * (*p_dt);
+                float wy = s.gy_dps * deg_to_rad * (*p_dt);
+                float wz = s.gz_dps * deg_to_rad * (*p_dt);
+                float nx = up_x + (up_y * wz - up_z * wy);
+                float ny = up_y + (up_z * wx - up_x * wz);
+                float nz = up_z + (up_x * wy - up_y * wx);
+                float m = sqrtf(nx * nx + ny * ny + nz * nz);
+                if (m > 0) {
+                    float k = up_mag / m;
+                    up_x = nx * k; up_y = ny * k; up_z = nz * k;
+                }
+            }
+            // Accel reads (real acceleration - gravity) = a + up, so a = ax - up_x
+            fwd_accel_g = s.ax_g - up_x;
+
             mpu6050_accel_tilt(&s, p_roll_deg, p_pitch_deg);
             *p_ax = s.ax_g;
             *p_ay = s.ay_g;
@@ -484,3 +522,23 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
 float imu_yaw_rate_dps(){
     return yaw_rate_filt_dps;
 }
+
+void imu_level_anchor(){
+    up_x = acc_filt_x;
+    up_y = acc_filt_y;
+    up_z = acc_filt_z;
+    up_mag = sqrtf(up_x * up_x + up_y * up_y + up_z * up_z);
+    if (up_mag <= 0) { up_x = 0; up_y = 0; up_z = 1; up_mag = 1; }
+    fwd_accel_g = 0;
+}
+
+float imu_forward_accel_g(){
+    return fwd_accel_g;
+}
+
+float imu_forward_slope_g(){
+    // At rest facing uphill the accel reads +x (nose up), and gravity pulls
+    // backward: the forward pull is -up_x
+    return -up_x;
+}
+ 
