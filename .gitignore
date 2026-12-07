@@ -81,3 +81,9 @@ private/
 !cmake/**/user.cmake
 cmake/**/.generated/*
 cmake/**/CMake*
+
+# Ground-test captures and local tools
+/runs/
+/.venv/
+__pycache__/
+*.pyc

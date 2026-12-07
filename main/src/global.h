@@ -31,9 +31,9 @@
 // #define US_STREAM       // us (cm)
 
 // ---- On-device log ----------------------------------------------------------
-// Every sensor logged to EEPROM, downloaded over USB after a run (see
-// logger.h). Independent of the stream options above
-// #define EEPROM_LOG
+// Compact sensor, state and actuator log in EEPROM (see logger.h).
+// Downloaded over USB after a run; independent of the live stream options.
+#define EEPROM_LOG
 
 // ---- Debugging --------------------------------------------------------------
 // Text prints from every sensor read, steering step and FSM change. Blocking,
