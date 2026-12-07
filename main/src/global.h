@@ -10,13 +10,13 @@
  */
 
 // ---- What the board does ----------------------------------------------------
-// Course run: straight legs + U-turns (fsm.h), fans on.
+// Course run: straight legs, ultrasonic bar clearance + U-turns (fsm.h).
 // Off: sensor mode, fans off, sensors read for the streams/log below.
 #define COURSE_TEST
 
 // Trim check (needs COURSE_TEST too): the same start-up, but no FSM and no
-// steering. Lift on, Move thrust (TRIM_TEST_THRUST_PERCENT in main.ino), and
-// the servo held at STEER_TRIM_DEG for the whole run. Run it on open floor
+// steering or bar response. Lift on, Move thrust (TRIM_TEST_THRUST_PERCENT
+// in main.ino), and the servo held at STEER_TRIM_DEG for the whole run. Run it on open floor
 // with EEPROM_LOG and read the yaw: if it turns right (yaw falling), lower
 // STEER_TRIM_DEG; if it turns left, raise it.
 // #define TRIM_TEST

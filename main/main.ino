@@ -8,11 +8,12 @@
  *
  * COURSE_TEST: IMU calibration (~5.5 s, keep the craft still), then
  *   START_DELAY_MS with the fans off, then lift on and the FSM (fsm.h) runs:
- *   straight legs steered by the IR sensors and IMU yaw, and U-turns.
+ *   straight legs steered by the IR sensors and IMU yaw, bar clearance,
+ *   and U-turns. Ultrasonic echo timing runs in the background in both modes.
  *   Everything stops after RUN_TIME_MS.
  * Otherwise, sensor mode: fans off, the IMU is read every loop and the IR
- *   and ultrasonic sensors every DISTANCE_READ_MS, for the streams and the
- *   EEPROM log. (COURSE_TEST doesn't read the ultrasonic sensor yet: us = -1)
+ *   sensors every DISTANCE_READ_MS, for the streams and the EEPROM log.
+ *   US_STREAM reports the ultrasonic distance in either mode.
  */
 #include <avr/io.h>
 
@@ -52,7 +53,7 @@
 
 enum RunPhase { WAITING, RUNNING, DONE };
 #else
-#define DISTANCE_READ_MS      100UL    // IR + ultrasonic refresh (US needs >= ~60 ms)
+#define DISTANCE_READ_MS      100UL    // IR refresh; ultrasonic has its own schedule
 #endif
 
 int main(){
@@ -68,6 +69,9 @@ int main(){
     RunPhase phase = WAITING;
     uint32_t phase_start_ms = timer_millis();
     uint32_t last_servo_ms = 0;
+    #ifndef TRIM_TEST
+    bool us_fresh = false;  // retain a new echo until the next steering tick
+    #endif
     #else
     uint32_t last_distance_ms = timer_millis() - DISTANCE_READ_MS;
     logger_start(timer_millis());  // no fans in sensor mode: record from boot
@@ -75,6 +79,13 @@ int main(){
 
     while(1) {
         uint32_t now = timer_millis();
+
+        us_update(now);
+        if (us_take_reading(&sample.us_cm)) {
+            #if defined(COURSE_TEST) && !defined(TRIM_TEST)
+            us_fresh = true;
+            #endif
+        }
 
         // No waiting: returns false if the IMU has no new sample yet.
         // Called once per loop only: a second call would miss samples and
@@ -97,17 +108,22 @@ int main(){
                 phase = RUNNING;
                 phase_start_ms = now;
                 last_servo_ms = now;
+                #ifndef TRIM_TEST
+                us_fresh = false;  // only readings taken during the run can confirm a bar
+                #endif
             }
             break;
 
         case RUNNING:
-            // Move / Turn FSM: drives the servo and thrust fan
+            // Move / Bar / Turn FSM: drives the servo and both fans
             if ((uint32_t)(now - last_servo_ms) >= SERVO_UPDATE_MS) {
                 last_servo_ms = now;
                 sample.ir1_cm = ifr_read(STEER_IR_LEFT_PIN);
                 sample.ir2_cm = ifr_read(STEER_IR_RIGHT_PIN);
                 #ifndef TRIM_TEST
-                fsm_update(sample.ir1_cm, sample.ir2_cm, sample.yaw_deg, now);
+                fsm_update(sample.ir1_cm, sample.ir2_cm, sample.yaw_deg, now,
+                           sample.us_cm, us_fresh);
+                us_fresh = false;
                 #endif
             }
             if ((uint32_t)(now - phase_start_ms) >= RUN_TIME_MS) {
@@ -127,7 +143,6 @@ int main(){
             last_distance_ms += DISTANCE_READ_MS;
             sample.ir1_cm = ifr_read(IR_SENSOR1_PIN);
             sample.ir2_cm = ifr_read(IR_SENSOR2_PIN);
-            sample.us_cm = us_read();
         }
         #endif
 

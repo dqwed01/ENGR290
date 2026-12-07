@@ -4,14 +4,27 @@ on:
   push:
     paths:
       - "main/**"
+      - "tests/**"
       - ".github/workflows/compile-sketches.yml"
   pull_request:
     paths:
       - "main/**"
+      - "tests/**"
       - ".github/workflows/compile-sketches.yml"
   workflow_dispatch:
 
 jobs:
+  host-tests:
+    name: Run host regression tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run host tests
+        run: bash tests/run_host_tests.sh
+
   compile:
     name: Compile for Arduino Nano
     runs-on: ubuntu-latest

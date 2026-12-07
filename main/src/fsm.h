@@ -5,14 +5,19 @@
 
 /*
  * Hovercraft FSM, drawn in docs/fsm/fsm.plantuml. The FSM sets both fans.
- * The bar check (lift fan off) isn't implemented yet.
  *
  *   Move -> Brake -> Rotate -> Stop -> Move
  *           Brake -> Advance -> Brake               (short of the top, once)
  *                              Stop -> Cross -> Move  (turn ended short)
+ *   Move -> Bar -> Move  (lower lift while passing an overhead bar)
+ *           Bar -> Halt (clearance not confirmed before the timeout)
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
  *         (the turn condition below); the open side is the turn direction.
+ * Bar:    lift off, regular forward thrust and straight steering. Only fresh
+ *         US readings count toward detection/clearance. Turn checks wait
+ *         until the bar clears. A failed reading cannot restore lift.
+ * Halt:   both fans off until a new run (fsm_init), if Bar timed out.
  * Brake:  both fans off, servo already at full turn, so the craft lands and
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
@@ -63,6 +68,26 @@
 // front, so turning also pushes the craft toward the turn side), but a
 // slower spin.
 #define FSM_TURN_THRUST_PERCENT   70
+
+// ---- Overhead bar (Move -> Bar -> Move) --------------------------------------
+// Initial bench-tuning values, not measured course geometry. The US sensor
+// must look toward the overhead bar, not along the corridor at an end wall.
+// Two separate pings at or below this distance lower lift; a failed read resets
+// the confirmation. At the 100 ms ping interval detection takes 100-200 ms.
+#define FSM_BAR_DETECT_CM       30.0f
+#define FSM_BAR_DETECT_SAMPLES  2U
+
+// Hysteresis: readings below this keep lift off. US_OUT_OF_RANGE (61 cm)
+// counts as clear; US_NO_READING (-1) never does. Two separate clear pings
+// are required, plus HOLD_MS since the last close OR failed reading, to let
+// the rear of the craft pass after the sensor loses sight of the bar.
+#define FSM_BAR_CLEAR_CM        40.0f
+#define FSM_BAR_CLEAR_SAMPLES   2U
+#define FSM_BAR_HOLD_MS         1000UL
+
+// If clearance cannot be confirmed, stop thrust too and stay landed for
+// the rest of the run. Never raise lift merely because a timer expired.
+#define FSM_BAR_TIMEOUT_MS      5000UL
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
@@ -200,7 +225,9 @@ enum FsmState {
     FSM_TURN,
     FSM_STOP,
     FSM_CROSS,
-    FSM_ADVANCE
+    FSM_ADVANCE,
+    FSM_BAR,
+    FSM_HALT
 };
 
 // Start in Move holding yaw_deg. Sets both fans. Call after
@@ -208,8 +235,10 @@ enum FsmState {
 void fsm_init(float yaw_deg, uint32_t now_ms);
 
 // Call at a fixed period (SERVO_UPDATE_MS) with fresh IR readings from
-// ifr_read() and the integrated yaw from imu_read(). Drives the servo and
-// thrust fan. Returns the current state.
-FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
+// ifr_read() and the integrated yaw from imu_read(). us_fresh is true once
+// per completed ultrasonic attempt, including failed reads; never mark a
+// cached distance fresh twice. Drives both fans and servo. Returns the state.
+FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms,
+                    float us_cm, bool us_fresh);
 
 #endif

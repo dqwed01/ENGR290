@@ -1,8 +1,8 @@
 ' Hovercraft FSM — matches main/fsm.cpp (constants in main/src/fsm.h).
 ' Move and Turn are composite states. Turn's substates are FSM_BRAKE,
-' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code. The turn has a timeout so a missed reading can't
-' leave the craft spinning in place.
-' The bar check (lift fan off) is planned but not implemented yet.
+' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code. Advance, Rotate
+' and Cross have timeouts so a missed reading cannot trap the craft in a turn.
+' Bar lowers lift while passing the overhead bar; failed clearance halts the run.
 
 @startuml fsm
 
@@ -28,38 +28,39 @@ skinparam state {
 [*] --> Move
 
 state Move #E3F2FD {
-  state BarCheck <<choice>>
-  state "Lift fan off\n//(not implemented)//" as LiftOff #EEEEEE
   state "Go straight" as M_Steer : steer_update(): IR balance (both walls close),\nwall follow (one wall), or heading hold\nthrust FSM_MOVE_THRUST_PERCENT
   state TurnCheck <<choice>>
 
-  [*] -down-> BarCheck : bar?
-  BarCheck -left-> LiftOff : yes
-  LiftOff -down-> BarCheck
-  BarCheck -down-> M_Steer : no
+  [*] -down-> M_Steer
   M_Steer -down-> TurnCheck : turn cond?
   TurnCheck -right-> M_Steer : no
   TurnCheck -down-> [*] : yes
 }
 
+state "Bar" as Bar #E8F5E9 : lift off, Move thrust, straight steering\nturn checks suspended\nenter: 2 fresh US readings <= 30 cm\nclear: 2 fresh US readings >= 40 cm\nand 1 s since last close/failed reading
+state "Halt" as Halt #FFEBEE : both fans off, servo at trim\nlatched until a new run/reset
+Move -left-> Bar : bar detected
+Bar -right-> Move : clear; same leg
+Bar -down-> Halt : 5 s without clearance
+
 state Turn #FFF3E0 {
   state "Brake" as T_Brake : lift + thrust off, servo at full turn\nland at the opening: rotate from rest
-  state "Advance" as T_Advance : lift + thrust on, servo centered\ngo straight up the leg until\nthe outer IR reads < 25 cm (or 3 s timeout)
+  state "Advance" as T_Advance : lift + thrust on, servo centered\ngo straight up the leg, once per turn\nuntil the outer IR reads < 20 cm\n(or 3 s timeout)
   state "Rotate" as T_Rotate : steer_to_heading(leg heading ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Stop" as T_Stop : lift + thrust off, servo centered\nland and stop: next leg starts from rest
   state "Cross" as T_Cross : steer_to_heading(leg heading ±120°)\nnose 60° toward the outer wall\ndrive over until the outer IR reads ≤ 45 cm,\nthen steer_to_heading(leg heading)\nuntil within 20° (or 5 s timeout)
 
   [*] -down-> T_Brake
-  T_Brake -down-> T_Rotate : after FSM_BRAKE_MS
-  T_Brake -right-> T_Advance : first Brake only,\nafter FSM_BRAKE_MS,\nouter IR > 25 cm
-  T_Advance -left-> T_Brake : outer IR < 25 cm
+  T_Brake -down-> T_Rotate : after FSM_BRAKE_MS,\nif Advance is not needed or already done
+  T_Brake -right-> T_Advance : first Brake only,\nafter FSM_BRAKE_MS,\nouter IR > 20 cm
+  T_Advance -left-> T_Brake : valid outer IR < 20 cm for 40 ms,\nor 3 s timeout
   T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)\nor **short**: at 135°, outer IR > 48 cm
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
   T_Stop -right-> T_Cross : short,\nafter FSM_STOP_MS
   T_Cross -down-> [*] : turned back
 }
 
-Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 15 cm over its running average,\nor one side > 85 cm (yaw within 30° of the leg),\nheld 40 ms; longer side = turn direction
-Turn -left-> Move : hold the new\nheading
+Move -right-> Turn : opening confirmed (fsm.h)
+Turn -left-> Move
 
 @enduml

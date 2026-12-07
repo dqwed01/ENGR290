@@ -103,7 +103,7 @@
  * Port B Input Pins register.
  * Reading gives the actual logic level on each pin right now (input or output).
  * Writing a 1 to a bit TOGGLES the corresponding PORTB bit.
- * This project: read_pulse() reads PINB to time the ultrasonic echo on PB0.
+ * This project: the PCINT0 ISR reads PINB to timestamp ultrasonic echo edges on PB0.
  */
 #define PINB _SFR_IO8(0x03)
 

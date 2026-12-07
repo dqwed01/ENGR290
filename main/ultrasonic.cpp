@@ -1,103 +1,121 @@
 #define F_CPU 16000000UL
 
-#include <stdio.h>
-#include <stdlib.h>
 #include <avr/io.h>
 #include <avr/interrupt.h>
 #include <util/delay.h>
 
 #include "src/pins.h"
-#include "src/util.h"
-#include "src/ultrasonic.h"
 #include "src/timer.h"
-#include "src/global.h"
+#include "src/ultrasonic.h"
 
-#ifdef DEBUG_VERBOSE
-static char debug_message[64] = {0};
-#endif
+namespace {
+enum EchoState : uint8_t { IDLE, WAIT_RISE, WAIT_FALL };
 
-void us_sensor_init(){
-    DDRB |= (OUTPUT<<US1_TRIG); //Set TRIG pin to Output
-    DIGITAL_WRITE_LOW(PORTB, US1_TRIG);
-    DDRB &= ~((1)<<US1_ECHO);
+volatile EchoState echo_state = IDLE;
+volatile uint32_t trigger_us = 0;
+volatile uint32_t rise_us = 0;
+volatile uint16_t result_us = 0;
+volatile bool result_ready = false;
+uint32_t last_trigger_ms = 0;
+
+constexpr uint16_t NO_PULSE = 0;
+constexpr uint16_t LONG_PULSE = 0xFFFF;
+
+// Only called with interrupts disabled (including from the pin-change ISR).
+void complete(uint16_t pulse_us) {
+    result_us = pulse_us;
+    result_ready = true;
+    echo_state = IDLE;
+}
 }
 
-// Time after the trigger for the echo pin to go HIGH. The sensor sends its
-// 40 kHz burst first, which takes a few hundred µs (I think) and
-// does not depend on distance, so it gets its own fixed timeout.
-#define US_START_TIMEOUT_US 2000
-
-// Returns the pulse width in µs.
-// 0      -> pulse never started (sensor not responding)
-// 0xFFFF -> pulse lasted longer than timeout_us (nothing within range)
-static uint16_t read_pulse(volatile uint8_t* p_port, uint8_t pin, uint8_t value, uint16_t timeout_us){
-    //Wait for pin to reach value
-    uint32_t start = timer_micros();
-    while (DIGITAL_READ(*p_port, pin) != value) {
-        if (timer_micros() - start >= US_START_TIMEOUT_US) {
-            #ifdef DEBUG_VERBOSE
-            UART_transmit("read_pulse: Timed out waiting for start edge\n");
-            #endif
-            return 0;
+// PB0 is also Timer1's input-capture pin, but Timer1's ICR1 is the servo's
+// PWM TOP. Pin-change interrupts capture both echo edges without changing
+// any timer configuration or waiting in the steering loop.
+ISR(PCINT0_vect) {
+    bool high = (PINB & (1 << US1_ECHO)) != 0;
+    if (echo_state == WAIT_RISE && high) {
+        uint32_t now_us = timer_micros();
+        if ((uint32_t)(now_us - trigger_us) >= US_START_TIMEOUT_US) {
+            complete(NO_PULSE);  // a late pulse must not become a new reading
+        } else {
+            rise_us = now_us;
+            echo_state = WAIT_FALL;
         }
+    } else if (echo_state == WAIT_FALL && !high) {
+        uint32_t pulse_us = (uint32_t)(timer_micros() - rise_us);
+        complete(pulse_us > US_TIMEOUT_US ? LONG_PULSE : (uint16_t)pulse_us);
     }
-
-    //Time how long the pin stays at value
-    start = timer_micros();
-    while (DIGITAL_READ(*p_port, pin) == value) {
-        if (timer_micros() - start >= timeout_us) {
-            #ifdef DEBUG_VERBOSE
-            UART_transmit("read_pulse: Timed out waiting for end edge\n");
-            #endif
-            return 0xFFFF;
-        }
-    }
-
-    uint16_t pulse_us = (uint16_t)(timer_micros() - start);
-    #ifdef DEBUG_VERBOSE
-    sprintf(debug_message, "read_pulse(us):%u\n", pulse_us);
-    UART_transmit(debug_message);
-    #endif
-    return pulse_us;
 }
 
-float us_read(){
-    float distance_cm = 0;
-    //Setup Registers
-    uint8_t us_echo = US1_ECHO;
-    uint8_t us_trig = US1_TRIG;
-    volatile uint8_t* us_echo_port = &PINB;
-    volatile uint8_t* us_trig_port = &PORTB;
+void us_sensor_init() {
+    uint8_t sreg = SREG;
+    cli();
+    DDRB |= (1 << US1_TRIG);
+    PORTB &= ~(1 << US1_TRIG);
+    DDRB &= ~(1 << US1_ECHO);
+    PORTB &= ~(1 << US1_ECHO);  // echo input, no internal pull-up
 
-    // A previous pulse that we timed out on is still running (the sensor holds
-    // ECHO HIGH for ~38 ms with no echo). Triggering now would be ignored, and
-    // we'd time the tail of the old pulse as a fake short distance.
-    if (DIGITAL_READ(*us_echo_port, us_echo)) {
-        #ifdef DEBUG_VERBOSE
-        UART_transmit("us_read: Sensor busy, skipping\n");
-        #endif
-        return US_NO_READING;
+    echo_state = IDLE;
+    result_ready = false;
+    result_us = NO_PULSE;
+    last_trigger_ms = timer_millis() - US_READ_INTERVAL_MS;
+
+    PCMSK0 |= (1 << US1_ECHO);  // PB0 = PCINT0
+    PCIFR = (1 << PCIF0);      // discard an edge from before initialization
+    PCICR |= (1 << PCIE0);
+    SREG = sreg;
+}
+
+void us_update(uint32_t now_ms) {
+    uint8_t sreg = SREG;
+    cli();
+    uint32_t now_us = timer_micros();
+
+    if (echo_state == WAIT_RISE &&
+        (uint32_t)(now_us - trigger_us) >= US_START_TIMEOUT_US) {
+        complete(NO_PULSE);
+    } else if (echo_state == WAIT_FALL &&
+               (uint32_t)(now_us - rise_us) > US_TIMEOUT_US) {
+        complete(LONG_PULSE);
     }
 
-    //Start Ranging
-    DIGITAL_WRITE_HIGH(*us_trig_port, us_trig);
-    _delay_us(10);
-    DIGITAL_WRITE_LOW(*us_trig_port, us_trig);
+    if (echo_state == IDLE &&
+        (uint32_t)(now_ms - last_trigger_ms) >= US_READ_INTERVAL_MS) {
+        last_trigger_ms = now_ms;  // skip missed periods; never burst triggers
+        if (PINB & (1 << US1_ECHO)) {
+            // A timed-out echo can remain high for ~38 ms. Do not trigger
+            // into it or measure its tail as a nearby obstacle.
+            complete(NO_PULSE);
+        } else {
+            trigger_us = now_us;
+            echo_state = WAIT_RISE;
+            PORTB |= (1 << US1_TRIG);
+            // The only wait: 10 us for TRIG, not milliseconds for ECHO.
+            // Keep arming + TRIG atomic so no edge can be assigned to an
+            // earlier attempt while the pulse is being started.
+            _delay_us(10);
+            PORTB &= ~(1 << US1_TRIG);
+        }
+    }
+    SREG = sreg;
+}
 
-    //Get Echo pulse
-    uint16_t pulse_us = read_pulse(us_echo_port, us_echo, HIGH, US_TIMEOUT_US);
-    if (pulse_us == 0) {
-        distance_cm = US_NO_READING;    // Sensor never responded
-    } else if (pulse_us == 0xFFFF) {
-        distance_cm = US_OUT_OF_RANGE;  // Nothing within US_MAX_CM
+bool us_take_reading(float* distance_cm) {
+    uint8_t sreg = SREG;
+    cli();
+    bool ready = result_ready;
+    uint16_t pulse_us = result_us;
+    result_ready = false;
+    SREG = sreg;
+
+    if (!ready) return false;
+    if (pulse_us == NO_PULSE) {
+        *distance_cm = US_NO_READING;
+    } else if (pulse_us == LONG_PULSE) {
+        *distance_cm = US_OUT_OF_RANGE;
     } else {
-        distance_cm = (pulse_us <= 116) ? 2 : pulse_us / 58.0; //Minimum distance is 2cm
+        *distance_cm = pulse_us <= 116 ? 2.0f : pulse_us / 58.0f;
     }
-    #ifdef DEBUG_VERBOSE
-    char num[7];
-    dtostrf(distance_cm, 1, 2, num);
-    sprintf(debug_message, "us_read: %s cm\n", num);
-    UART_transmit(debug_message);
-    #endif
-    return distance_cm;
+    return true;
 }

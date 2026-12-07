@@ -9,6 +9,7 @@
 #include "src/global.h"
 #include "src/uart.h"
 #include "src/imu.h"
+#include "src/ultrasonic.h"
 
 static FsmState state = FSM_MOVE;
 static uint32_t state_start_ms = 0;
@@ -22,6 +23,21 @@ static bool cross = false;          // the turn ended short: Cross after Stop
 static float cross_heading = 0;     // Cross: FSM_CROSS_ANGLE_DEG short of the 180
 static bool cross_back = false;     // Cross: far enough over, turning back to the leg
 static bool advanced = false;       // this turn has already been through Advance
+static uint8_t bar_near_samples = 0;
+static uint8_t bar_clear_samples = 0;
+static uint32_t bar_last_blocked_ms = 0;
+
+static_assert(FSM_BAR_DETECT_CM >= 2.0f && FSM_BAR_DETECT_CM < FSM_BAR_CLEAR_CM,
+              "Bar thresholds must have hysteresis within the US sensor range");
+static_assert(FSM_BAR_CLEAR_CM <= US_MAX_CM, "Bar clearance must be within US range");
+static_assert(FSM_BAR_DETECT_SAMPLES > 0 && FSM_BAR_DETECT_SAMPLES <= 255 &&
+              FSM_BAR_CLEAR_SAMPLES > 0 && FSM_BAR_CLEAR_SAMPLES <= 255,
+              "Bar confirmation counts must fit in uint8_t");
+static_assert(FSM_BAR_HOLD_MS < FSM_BAR_TIMEOUT_MS, "Bar hold must finish before timeout");
+
+static bool us_valid(float cm){
+    return cm >= 2.0f && cm <= US_OUT_OF_RANGE;
+}
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -92,18 +108,22 @@ static bool timed_out(uint32_t now_ms, uint32_t limit_ms){
 }
 
 static void enter(FsmState next, uint32_t now_ms){
+    bool resuming_after_bar = state == FSM_BAR && next == FSM_MOVE;
     state = next;
     state_start_ms = now_ms;
     cond_since_ms = 0;
 
     switch (next) {
     case FSM_MOVE:
-        // Hold the ideal heading of the new leg; IR balance takes over as
-        // soon as both walls are in range. The outer wall is on the side
-        // away from the turn (turn_dir 0 on the first leg: unknown)
-        steer_init(turn_target, -turn_dir);
-        ir_sum_avg = 0;  // the new leg's corridor may differ: learn it again
-        walls_since_ms = 0;
+        bar_near_samples = 0;
+        if (!resuming_after_bar) {
+            // Hold the ideal heading of the new leg; IR balance takes over
+            // as soon as both walls are in range. After a bar we're still
+            // on the same leg: keep the steering and learned corridor.
+            steer_init(turn_target, -turn_dir);
+            ir_sum_avg = 0;
+            walls_since_ms = 0;
+        }
         set_lift(FSM_REGULAR_LIFT_PERCENT);  // full lift for the straightaway
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
@@ -145,6 +165,17 @@ static void enter(FsmState next, uint32_t now_ms){
         set_lift(FSM_REGULAR_LIFT_PERCENT);
         set_thrust(FSM_MOVE_THRUST_PERCENT);
         break;
+    case FSM_BAR:
+        bar_clear_samples = 0;
+        bar_last_blocked_ms = now_ms;
+        set_lift(0);
+        set_thrust(FSM_MOVE_THRUST_PERCENT);
+        break;
+    case FSM_HALT:
+        set_lift(0);
+        set_thrust(0);
+        servo_set_angle(STEER_TRIM_DEG);
+        break;
     default:
         break;
     }
@@ -159,14 +190,27 @@ static void enter(FsmState next, uint32_t now_ms){
 void fsm_init(float yaw_deg, uint32_t now_ms){
     turn_target = yaw_deg;  // enter(FSM_MOVE) holds this
     turn_dir = 0;           // no turn yet: no outer wall side
+    state = FSM_HALT;       // a new run must not resume the old bar's steering
     enter(FSM_MOVE, now_ms);
 }
 
-FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms){
+FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms,
+                    float us_cm, bool us_fresh){
     switch (state) {
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
+
+        if (us_fresh) {
+            if (us_valid(us_cm) && us_cm <= FSM_BAR_DETECT_CM)
+                ++bar_near_samples;
+            else
+                bar_near_samples = 0;
+            if (bar_near_samples >= FSM_BAR_DETECT_SAMPLES) {
+                enter(FSM_BAR, now_ms);
+                break;
+            }
+        }
 
         // Only look for an opening once this leg's corridor has been in view
         // for a while. After a 180 the craft starts in the open area past the
@@ -273,6 +317,28 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         }
         break;
     }
+
+    case FSM_BAR:
+        steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
+        if (timed_out(now_ms, FSM_BAR_TIMEOUT_MS)) {
+            enter(FSM_HALT, now_ms);
+            break;
+        }
+        if (us_fresh) {
+            if (us_valid(us_cm) && us_cm >= FSM_BAR_CLEAR_CM) {
+                if (bar_clear_samples < FSM_BAR_CLEAR_SAMPLES) ++bar_clear_samples;
+                if (bar_clear_samples >= FSM_BAR_CLEAR_SAMPLES &&
+                    (uint32_t)(now_ms - bar_last_blocked_ms) >= FSM_BAR_HOLD_MS)
+                    enter(FSM_MOVE, now_ms);
+            } else {
+                bar_clear_samples = 0;
+                bar_last_blocked_ms = now_ms;
+            }
+        }
+        break;
+
+    case FSM_HALT:
+        break;
     }
 
     return state;
