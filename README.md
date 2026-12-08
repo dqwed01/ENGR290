@@ -6,6 +6,13 @@ Firmware for a hovercraft that runs a walled course on its own: straight corrido
 
 **Result:** first place at the final competition. It was the only hovercraft to exit the course, in about 60 s, including the stop under the bar.
 
+<p align="center">
+  <img src="docs/img/competition_room.jpeg" width="420" alt="The competition course seen from the floor above, with teams gathered around it">
+  <br><em>The course at the final competition.</em>
+</p>
+
+Design reports: [preliminary design review](docs/reports/PDR%20Report.pdf) · [final design report](docs/reports/Final%20Report.pdf)
+
 ## Contents
 
 - [Hardware](#hardware)
@@ -60,7 +67,7 @@ Every tuning constant is in [`src/config.h`](hovercraft/src/config.h), grouped u
 
 ## State machine
 
-![State machine](docs/fsm/fsm.svg)
+![State machine](docs/img/fsm.svg)
 
 Code: [`src/control/fsm.cpp`](hovercraft/src/control/fsm.cpp). Each state sets the fans when it's entered, and the transitions are checked every 20 ms. Sensor conditions must hold for 40 ms (two steps), so one noisy reading can't trigger them.
 
@@ -173,9 +180,9 @@ hovercraft/
     drivers/            fans, servo, timer, ADC, IR, ultrasonic, IMU
 docs/
   avr_reference.h       ATmega328P register docs for editor hover (VS Code forcedInclude)
-  fsm/                  state machine diagram (PlantUML source and SVG)
+  fsm/                  state machine diagram source (PlantUML)
   img/                  README figures
-  reports/              design report
+  reports/              design reports (PDR and final)
 ```
 
 The [`debug`](../../tree/debug) branch holds the firmware exactly as it ran at the competition (also tagged [`final-comp`](../../tree/final-comp)), together with the development tools: an EEPROM run logger, USB sensor streams, a trim-test mode, and Python scripts to download logs and record streams.
