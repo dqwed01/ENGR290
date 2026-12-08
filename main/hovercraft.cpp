@@ -14,9 +14,9 @@
 #include "src/global.h"
 #include "src/imu.h"
 
+// Initialize all peripherals before enabling interrupts.
 void hovercraft_init(){
     cli();
-    UART_init();
     pwm_init();
     servo_init();
     timer_init();

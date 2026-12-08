@@ -21,7 +21,7 @@ uint32_t last_trigger_ms = 0;
 constexpr uint16_t NO_PULSE = 0;
 constexpr uint16_t LONG_PULSE = 0xFFFF;
 
-// Only called with interrupts disabled (including from the pin-change ISR).
+// Called only with interrupts disabled.
 void complete(uint16_t pulse_us) {
     result_us = pulse_us;
     result_ready = true;
@@ -29,15 +29,13 @@ void complete(uint16_t pulse_us) {
 }
 }
 
-// PB0 is also Timer1's input-capture pin, but Timer1's ICR1 is the servo's
-// PWM TOP. Pin-change interrupts capture both echo edges without changing
-// any timer configuration or waiting in the steering loop.
+// Pin-change capture leaves Timer1 available for the servo.
 ISR(PCINT0_vect) {
     bool high = (PINB & (1 << US1_ECHO)) != 0;
     if (echo_state == WAIT_RISE && high) {
         uint32_t now_us = timer_micros();
         if ((uint32_t)(now_us - trigger_us) >= US_START_TIMEOUT_US) {
-            complete(NO_PULSE);  // a late pulse must not become a new reading
+            complete(NO_PULSE);
         } else {
             rise_us = now_us;
             echo_state = WAIT_FALL;
@@ -54,15 +52,15 @@ void us_sensor_init() {
     DDRB |= (1 << US1_TRIG);
     PORTB &= ~(1 << US1_TRIG);
     DDRB &= ~(1 << US1_ECHO);
-    PORTB &= ~(1 << US1_ECHO);  // echo input, no internal pull-up
+    PORTB &= ~(1 << US1_ECHO);
 
     echo_state = IDLE;
     result_ready = false;
     result_us = NO_PULSE;
     last_trigger_ms = timer_millis() - US_READ_INTERVAL_MS;
 
-    PCMSK0 |= (1 << US1_ECHO);  // PB0 = PCINT0
-    PCIFR = (1 << PCIF0);      // discard an edge from before initialization
+    PCMSK0 |= (1 << US1_ECHO);
+    PCIFR = (1 << PCIF0);
     PCICR |= (1 << PCIE0);
     SREG = sreg;
 }
@@ -82,18 +80,15 @@ void us_update(uint32_t now_ms) {
 
     if (echo_state == IDLE &&
         (uint32_t)(now_ms - last_trigger_ms) >= US_READ_INTERVAL_MS) {
-        last_trigger_ms = now_ms;  // skip missed periods; never burst triggers
+        last_trigger_ms = now_ms;
+        // Do not trigger into the tail of a timed-out echo.
         if (PINB & (1 << US1_ECHO)) {
-            // A timed-out echo can remain high for ~38 ms. Do not trigger
-            // into it or measure its tail as a nearby obstacle.
             complete(NO_PULSE);
         } else {
             trigger_us = now_us;
             echo_state = WAIT_RISE;
             PORTB |= (1 << US1_TRIG);
-            // The only wait: 10 us for TRIG, not milliseconds for ECHO.
-            // Keep arming + TRIG atomic so no edge can be assigned to an
-            // earlier attempt while the pulse is being started.
+
             _delay_us(10);
             PORTB &= ~(1 << US1_TRIG);
         }

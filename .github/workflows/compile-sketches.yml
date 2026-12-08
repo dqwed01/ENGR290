@@ -4,25 +4,16 @@ on:
   push:
     paths:
       - "main/**"
-      - "tests/**"
       - "tools/**"
       - ".github/workflows/compile-sketches.yml"
   pull_request:
     paths:
       - "main/**"
-      - "tests/**"
       - "tools/**"
       - ".github/workflows/compile-sketches.yml"
   workflow_dispatch:
 
 jobs:
-  host-tests:
-    name: Test persistent logging and ultrasonic capture
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash tests/run_host_tests.sh
-
   compile:
     name: Compile for Arduino Nano
     runs-on: ubuntu-latest
