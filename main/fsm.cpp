@@ -217,6 +217,11 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         // In Move, turn_target is still the heading of this leg
         bool on_heading = fabsf(yaw_deg - turn_target) <= FSM_OPEN_MAX_OFF_DEG;
         int8_t side = on_heading ? opening_side(ir_left_cm, ir_right_cm) : 0;
+        #ifdef FSM_ALTERNATE_TURNS
+        // Never the same way twice in a row: an opening on the side of the
+        // last turn isn't one (turn_dir is 0 before the first turn)
+        if (side == turn_dir) side = 0;
+        #endif
         if (confirmed(side != 0, now_ms)) {
             turn_dir = side;
             // From this leg's heading (the start yaw, then +/-180 per turn),

@@ -113,6 +113,13 @@
 // off center (e.g. against the left wall: L ~10, R ~45) the side that opened
 // can still read shorter than the other one.
 
+// Turns alternate: after a right turn only a left one, and the other way
+// round (the first turn can go either way). An opening on the same side as
+// the last turn is ignored. That also blocks the false turns seen right
+// after a 180, when the inner IR looks past the divider tip (run12, run16).
+// Comment out to allow any turn.
+#define FSM_ALTERNATE_TURNS
+
 // How far above the running average the sum must jump. Seen on the course:
 // ~42 cm in the corridor, 84-121 cm at the opening (run11-13).
 // run30 (sum 36-42 in the corridor): +25 fired at 6.48 s and the craft slid
