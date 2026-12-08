@@ -9,7 +9,7 @@
 #define US_READ_MS              60UL      // ultrasonic read (the sensor's cycle)
 #define RUN_TIME_MS             60000UL   // fans off after this
 
-// ---- Calibration --------------------------------------------------------------
+// ---- Calibration ------------------------------------------------------------
 #define STEER_TRIM_DEG          -3.0f     // servo angle that drives straight
 #define STEER_SERVO_SIGN        (+1.0f)   // +1: positive servo angle turns the nose right
 #define STEER_YAW_SIGN          (+1.0f)   // +1: yaw increases turning left (CCW)
@@ -17,7 +17,7 @@
 #define IMU_OFFSET_X_M          (-0.07f)  // IMU position ahead of the center of mass (m)
 #define STEER_AY_LEFT_SIGN      (+1.0f)   // +1: the IMU's Y axis points left
 
-// ---- Fans: per leg (README: Slope) -------------------------------------------
+// ---- Fans per leg (README: Slope) -------------------------------------------
 // Duty cycle in percent. Legs alternate uphill and downhill.
 #define FSM_FIRST_LEG_WITH_SLOPE          0    // 1 = the first leg goes downhill
 #define FSM_LIFT_AGAINST_SLOPE_PERCENT    90   // uphill leg
@@ -30,7 +30,7 @@
 #define FSM_TURN_AFTER_DOWNHILL_THRUST_PERCENT  70
 #define FSM_ADVANCE_THRUST_PERCENT        50   // Advance (uphill lift)
 
-// ---- Sensors ------------------------------------------------------------------
+// ---- Sensors (README: Sensors) ----------------------------------------------
 #define IR_SAMPLES              5         // median of this many ADC reads (odd)
 #define IR_EMA_ALPHA            0.3f      // moving average per read: higher = faster
 #define IR_MIN_CM               8.0f      // shorter: too close, the sensor folds back
@@ -40,13 +40,13 @@
 #define US_MAX_CM               60        // farthest ultrasonic reading waited for
 #define IMU_RATE_ALPHA          0.3f      // yaw-rate smoothing per 100 Hz sample
 
-// ---- Going straight (README: Going straight) ----------------------------------
+// ---- Straight-line control (README: Straight-line control) ------------------
 #define STEER_KP_IR             60.0f     // deg per unit of IR error
 #define STEER_KD_IR             25.0f     // deg per unit/s of IR error
 #define STEER_LAT_RATE_TAU_S    0.2f      // smoothing on that rate (s)
 #define STEER_KD_YAW_RATE       0.30f     // deg per deg/s of yaw rate
 #define STEER_KP_HEADING        1.0f      // deg per deg of heading error
-#define STEER_MAX_DEG           45.0f     // servo limit going straight
+#define STEER_MAX_DEG           45.0f     // servo limit in Move
 #define STEER_IR_MAX_OFF_DEG    20.0f     // further off the leg: heading hold only
 
 #define STEER_WALL_CM           25.0f     // wall follow: distance to keep
@@ -61,22 +61,22 @@
 #define STEER_ANCHOR_TAU_S      1.0f      // how fast the anchor follows the yaw (s)
 #define STEER_ANCHOR_MAX_DEG    15.0f     // max anchor offset from the gyro heading
 
-// ---- Outer-wall hit (README: Going straight) ----------------------------------
+// ---- Outer-wall hit (README: Straight-line control) -------------------------
 #define STEER_HIT_IR_CM         12.0f     // outer IR at or under this...
-#define STEER_HIT_JOLT_G        0.30f     // ...and a sideways jolt of this,
+#define STEER_HIT_JOLT_G        0.30f     // ...and a lateral jolt of this,
 #define STEER_HIT_PAIR_MS       300UL     // ...within this of each other
 #define STEER_HIT_ROTATE_DEG    45.0f     // counts from this far before Rotate ends
 #define STEER_HIT_WINDOW_MS     4000UL    // ...until this far into the new leg
 #define STEER_HIT_PUSH_CM       12.0f     // after a hit: push off walls closer than this
 
-// ---- Finding the opening (README: Finding the opening) -------------------------
+// ---- Opening detection (README: Opening detection) --------------------------
 #define FSM_OPEN_SUM_CM         15.0f     // L + R rise over its average that means an opening
 #define FSM_SUM_ALPHA           0.02f     // running average per tick (~1 s)
 #define FSM_OPEN_MAX_OFF_DEG    30.0f     // ignore openings further off the leg
 #define FSM_MOVE_MIN_MS         1500UL    // both walls in view this long first
 #define FSM_CONFIRM_MS          40UL      // a condition must hold this long (2 ticks)
 
-// ---- The U-turn (README: The U-turn) --------------------------------------------
+// ---- U-turn (README: U-turn) ------------------------------------------------
 #define FSM_BRAKE_MS            500UL     // Brake: fans off to land at the opening
 #define FSM_ADVANCE_CM          20.0f     // Advance if the outer IR reads over this
 #define FSM_ADVANCE_TIMEOUT_MS  3000UL
@@ -97,7 +97,7 @@
 #define FSM_CROSS_DONE_CM       45.0f     // Cross: turn back at this outer IR reading
 #define FSM_CROSS_TIMEOUT_MS    5000UL
 
-// ---- Bars (README: Bars) --------------------------------------------------------
+// ---- Bars (README: Bars) ----------------------------------------------------
 #define US_BAR_HEIGHT_CM        50        // ultrasonic at or under this: the overhead bar
 #define FSM_UNDER_BAR_READINGS  2         // ...this many readings in a row
 #define FSM_UNDER_BAR_MS        3500UL    // fans off under the bar

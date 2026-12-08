@@ -3,14 +3,14 @@
 
 #include <stdint.h>
 
-// The course state machine (README: Control). Sets both fans and the servo.
+// The course state machine (README: State machine). Sets both fans and the servo.
 enum FsmState {
     FSM_MOVE = 0,   // go straight down the corridor
     FSM_BRAKE,      // fans off at the opening
     FSM_TURN,       // Rotate: one continuous 180
     FSM_STOP,       // fans off after the 180
     FSM_CROSS,      // turn ended short: cross toward the outer wall
-    FSM_ADVANCE,    // braked short of the top wall: creep forward
+    FSM_ADVANCE,    // braked short of the end wall: creep forward
     FSM_UNDER_BAR   // fans off under the overhead bar
 };
 

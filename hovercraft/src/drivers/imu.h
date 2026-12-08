@@ -25,7 +25,7 @@ bool imu_read(float* yaw_deg);
 // Smoothed yaw rate (deg/s, + = CCW).
 float imu_yaw_rate_dps();
 
-// Peak sideways acceleration (g, center of mass) either way since the last
+// Peak lateral acceleration (g, center of mass) either way since the last
 // call. With no new sample: max -10, min +10.
 void imu_take_ay_peaks(float* max_g, float* min_g);
 

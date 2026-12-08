@@ -10,7 +10,7 @@
 #include "timer.h"
 #include "../config.h"
 
-// ---- MPU6050 driver (private to this file) --------------------------------
+// ---- MPU6050 driver (private to this file) ----------------------------------
 
 enum MPU6050GyroRange {
     MPU6050_GYRO_250_DPS = 0,
@@ -291,7 +291,7 @@ ImuStatus mpu6050_calibrate_gyro(uint16_t samples) {
 }
 }  // namespace
 
-// ---- Public interface -----------------------------------------------------
+// ---- Public interface -------------------------------------------------------
 
 static uint32_t last_imu_ms = 0;
 static float last_w = 0;             // previous yaw rate (rad/s), for alpha

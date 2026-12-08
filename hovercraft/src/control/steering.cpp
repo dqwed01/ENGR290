@@ -27,8 +27,8 @@ static uint32_t hit_window_start_ms = 0;  // Move's first steer_update(), 0 = no
 static uint32_t hit_ir_ms = 0;            // last outer IR reading under STEER_HIT_IR_CM
 static uint32_t hit_jolt_ms = 0;          // last jolt away from the outer wall
 
-// Sideways damping: smoothed rate of change of the IR error or of the
-// followed wall's distance (mostly the craft's sideways speed)
+// Lateral damping: smoothed rate of change of the IR error or of the
+// followed wall's distance (mostly the craft's lateral speed)
 #define LAT_NONE       0
 #define LAT_BALANCE    1
 #define LAT_LEFT_WALL  2

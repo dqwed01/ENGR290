@@ -3,14 +3,14 @@
 
 #include <stdint.h>
 
-// Servo control from the IR sensors and yaw (README: Going straight).
+// Servo control from the IR sensors and yaw (README: Straight-line control).
 // Every function sets the servo and returns the angle it set.
 
 // Start of a leg: hold heading_deg. outer_side is where the outer wall is
 // after a turn: +1 left, -1 right, 0 on the first leg.
 void steer_init(float heading_deg, int8_t outer_side);
 
-// Going straight, every control tick.
+// Straight-line control in Move, every control tick.
 float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
 
 // Turning toward target_deg, every control tick.

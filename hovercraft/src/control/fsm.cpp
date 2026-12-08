@@ -17,13 +17,13 @@ static float turn_target = 0;        // in Move: this leg's heading; from the tu
 static int8_t turn_dir = 0;          // +1 = left (CCW), -1 = right, 0 = no turn yet
 static bool with_slope = FSM_FIRST_LEG_WITH_SLOPE;  // turn_target's leg goes downhill
 
-// Finding the opening
+// Opening detection
 static float ir_sum_avg = 0;         // running average of L + R, 0 = none yet
 static float ir_left_avg = 0;        // ...and of each side, to see which one opened
 static float ir_right_avg = 0;
 static uint32_t walls_since_ms = 0;  // both walls in view since, 0 = not yet
 
-// The U-turn
+// U-turn
 static bool advanced = false;        // this turn has been through Advance
 static bool cross_checked = false;   // Rotate has done its outer IR check
 static bool cross = false;           // the turn ended short: Cross after Stop
@@ -36,7 +36,7 @@ static uint8_t under_bar_count = 0;  // ultrasonic readings in a row at the bar
 static bool under_bar_done = false;  // once per run
 static FsmState bar_resume = FSM_MOVE;  // the state the bar interrupted
 
-// ---- Helpers ------------------------------------------------------------------
+// ---- Helpers ----------------------------------------------------------------
 
 static uint8_t leg_lift(){
     return with_slope ? FSM_LIFT_WITH_SLOPE_PERCENT : FSM_LIFT_AGAINST_SLOPE_PERCENT;
@@ -81,7 +81,7 @@ static bool timed_out(uint32_t now_ms, uint32_t limit_ms){
     return (uint32_t)(now_ms - state_start_ms) >= limit_ms;
 }
 
-// ---- Finding the opening -------------------------------------------------------
+// ---- Opening detection ------------------------------------------------------
 
 // Learns what L + R reads between two walls, leaving out readings far from
 // the average so an opening can't drag it
@@ -110,7 +110,7 @@ static int8_t opening_side(float left_cm, float right_cm){
     return 0;
 }
 
-// ---- Bars -------------------------------------------------------------------------
+// ---- Bars -------------------------------------------------------------------
 
 // Floor bar: a backward jolt maxes both fans for FSM_BAR_LIFT_MS (Move only)
 static void bar_boost(uint32_t now_ms){
@@ -142,7 +142,7 @@ static bool under_bar_seen(float us_cm){
     return under_bar_count >= FSM_UNDER_BAR_READINGS;
 }
 
-// ---- States -----------------------------------------------------------------------
+// ---- States -----------------------------------------------------------------
 
 // resume: back from Under bar. Rotate and Cross keep their progress
 static void enter(FsmState next, uint32_t now_ms, bool resume = false){
