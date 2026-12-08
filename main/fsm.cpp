@@ -43,7 +43,7 @@ static uint8_t leg_thrust(){
     return with_slope ? FSM_THRUST_WITH_SLOPE_PERCENT : FSM_THRUST_AGAINST_SLOPE_PERCENT;
 }
 
-// Between the opening and the end of the 180 (Brake, Advance): true
+// Between the opening and the end of the 180 (Brake, Advance, Rotate): true
 // if the leg that's ending went uphill. with_slope already flipped to the
 // next leg at the opening, so the next leg going downhill means this one
 // went uphill
@@ -138,8 +138,14 @@ static void enter(FsmState next, uint32_t now_ms){
     case FSM_TURN:
         cross_checked = false;
         cross = false;
-        set_lift(FSM_TURN_LIFT_PERCENT);
-        set_thrust(FSM_TURN_THRUST_PERCENT);
+        // The turn at the bottom of the slope (after a downhill leg) has its own fans
+        if (ending_leg_uphill()) {
+            set_lift(FSM_TURN_LIFT_PERCENT);
+            set_thrust(FSM_TURN_THRUST_PERCENT);
+        } else {
+            set_lift(FSM_TURN_AFTER_DOWNHILL_LIFT_PERCENT);
+            set_thrust(FSM_TURN_AFTER_DOWNHILL_THRUST_PERCENT);
+        }
         break;
     case FSM_STOP:
         // Land on the skirt so friction stops the craft: the next leg starts

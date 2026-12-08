@@ -67,8 +67,10 @@
 // (downhill, the faster one), 0 if it goes against it. Flips on every 180.
 #define FSM_FIRST_LEG_WITH_SLOPE   0   // the run always starts uphill
 
-// Lift during Rotate. Less lift = more skirt friction, so the craft slides
-// less while it spins, but too little and it won't rotate.
+// Lift during Rotate after an uphill leg (after a downhill leg:
+// FSM_TURN_AFTER_DOWNHILL_LIFT_PERCENT below). Less lift = more skirt
+// friction, so the craft slides less while it spins, but too little and it
+// won't rotate.
 #define FSM_TURN_LIFT_PERCENT     75
 
 // Thrust while going straight. Lower = slower down the leg and less speed to
@@ -83,10 +85,20 @@
 #define FSM_THRUST_WITH_SLOPE_PERCENT     25   // downhill legs
 #define FSM_THRUST_AGAINST_SLOPE_PERCENT  60   // uphill legs
 
-// Thrust during Rotate. Lower = less sideways shove (the fan is at the
-// front, so turning also pushes the craft toward the turn side), but a
-// slower spin.
+// Thrust during Rotate after an uphill leg (after a downhill leg:
+// FSM_TURN_AFTER_DOWNHILL_THRUST_PERCENT below). Lower = less sideways shove
+// (the fan is at the front, so turning also pushes the craft toward the turn
+// side), but a slower spin.
 #define FSM_TURN_THRUST_PERCENT   70
+
+// Rotate's lift and thrust for the turn right after a downhill leg, i.e. the
+// 180 at the bottom of the slope. Same meaning as the two above, which the
+// turn after an uphill leg keeps.
+// Slides into the back wall or the divider tip while spinning: lower the lift.
+// Spins too slowly or stalls: raise the thrust.
+// Lift: lower than the uphill turn's 75, set by hand on the craft.
+#define FSM_TURN_AFTER_DOWNHILL_LIFT_PERCENT    68
+#define FSM_TURN_AFTER_DOWNHILL_THRUST_PERCENT  70
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
