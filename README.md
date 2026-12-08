@@ -34,10 +34,9 @@ Design reports: [preliminary design review](docs/reports/PDR%20Report.pdf) · [f
 
 ## Competition run
 
-Our run at the final competition.
+Our winning run at the final competition.
 
-<!-- Paste the video link here: edit this file on github.com, drag the mp4 into the editor,
-     and keep the https://github.com/user-attachments/assets/... line it inserts on its own line. -->
+https://github.com/user-attachments/assets/a8aea052-58f9-413f-b177-c69e81f50d9a
 
 ## Hardware
 
