@@ -24,9 +24,14 @@
  */
 
 static float held_yaw = 0;        // heading to hold in STEER_HEADING mode
-static float leg_yaw = 0;         // heading of this leg, from steer_init()
+static float leg_yaw = 0;         // heading of this leg, from steer_init(), then anchored to the IRs
+static float leg_yaw_gyro = 0;    // heading of this leg as steer_init() gave it
+static uint32_t steady_since_ms = 0;  // STEER_LEG_ANCHOR: IR balance steady since, 0 = not
+static uint32_t anchor_prev_ms = 0;   // STEER_LEG_ANCHOR: last anchor step
 static SteerMode mode = STEER_IR;
 static int8_t outer_side = 0;     // +1 = left, -1 = right, 0 = unknown (first leg)
+static bool post_turn = false;    // stronger steering after a 180 (STEER_POST_TURN_GAIN)
+static uint32_t post_turn_start_ms = 0;  // 0 = starts at the next steer_update()
 
 // Sideways damping: how fast the IR error (or the followed wall's distance)
 // is changing, smoothed. Mostly the craft's sideways speed
@@ -104,6 +109,34 @@ static float clampf(float x, float limit){
     return x;
 }
 
+// STEER_LEG_ANCHOR (steering.h): while IR balance is steady, pull leg_yaw
+// toward the yaw the craft travels along the track with
+static void anchor_leg(float err, float err_rate, float yaw_ccw, uint32_t now_ms){
+    #ifdef STEER_LEG_ANCHOR
+    bool steady = fabsf(err) < STEER_ANCHOR_ERR &&
+                  fabsf(err_rate) < STEER_ANCHOR_LAT_RATE &&
+                  fabsf(imu_yaw_rate_dps()) < STEER_ANCHOR_YAW_RATE;
+    if (!steady) {
+        steady_since_ms = 0;
+        return;
+    }
+    // A gap (another mode ran in between) restarts the steady wait
+    if (steady_since_ms != 0 && (uint32_t)(now_ms - anchor_prev_ms) > 100UL) steady_since_ms = 0;
+    if (steady_since_ms == 0) {
+        steady_since_ms = now_ms ? now_ms : 1;
+        anchor_prev_ms = now_ms;
+        return;
+    }
+    float dt = (uint32_t)(now_ms - anchor_prev_ms) * 0.001f;
+    anchor_prev_ms = now_ms;
+    if ((uint32_t)(now_ms - steady_since_ms) < STEER_ANCHOR_MIN_MS) return;
+    leg_yaw += dt / (STEER_ANCHOR_TAU_S + dt) * (yaw_ccw - leg_yaw);
+    leg_yaw = leg_yaw_gyro + clampf(leg_yaw - leg_yaw_gyro, STEER_ANCHOR_MAX_DEG);
+    #else
+    (void)err; (void)err_rate; (void)yaw_ccw; (void)now_ms;
+    #endif
+}
+
 // CCW-positive yaw rate (deg/s) from the gyro, smoothed (see imu.h)
 static float yaw_rate_ccw(){
     return STEER_YAW_SIGN * imu_yaw_rate_dps();
@@ -120,7 +153,11 @@ static float apply(float turn_right, float limit_deg){
 void steer_init(float yaw_deg, int8_t outer){
     held_yaw = STEER_YAW_SIGN * yaw_deg;
     leg_yaw = held_yaw;
+    leg_yaw_gyro = held_yaw;
+    steady_since_ms = 0;
     outer_side = outer;
+    post_turn = (outer != 0);  // a turn just ended
+    post_turn_start_ms = 0;
     // Not IR balance yet: it has to start below the lower hysteresis limit
     // (after a 180 the inner IR can read ~50 cm past the divider tip)
     mode = STEER_HEADING;
@@ -148,7 +185,9 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
         turn_right += STEER_KP_IR * err;
         // Damping: err growing (sliding toward the left wall) -> more right.
         // Without it the craft slides through the center and across (run18)
-        turn_right += STEER_KD_IR * lateral_rate(LAT_BALANCE, err, now_ms);
+        float err_rate = lateral_rate(LAT_BALANCE, err, now_ms);
+        turn_right += STEER_KD_IR * err_rate;
+        anchor_leg(err, err_rate, yaw_ccw, now_ms);
         held_yaw = yaw_ccw;  // remember the heading while the walls agree
     } else if (ir_close(ir_left_cm) || ir_close(ir_right_cm)) {
         mode = STEER_WALL;
@@ -176,11 +215,26 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
     } else {
         mode = STEER_HEADING;
         lat_src = LAT_NONE;
+        #ifdef STEER_HOLD_LEG_HEADING
+        held_yaw = leg_yaw;  // the track's heading, not the last (maybe crooked) yaw
+        #endif
         // Yawed left of the held heading -> turn right
         turn_right += STEER_KP_HEADING * (yaw_ccw - held_yaw);
     }
 
-    float angle = apply(turn_right, STEER_MAX_DEG);
+    float limit = STEER_MAX_DEG;
+    if (post_turn) {
+        if (post_turn_start_ms == 0) post_turn_start_ms = now_ms ? now_ms : 1;
+        if (STEER_POST_TURN_MS > 0 &&
+            (uint32_t)(now_ms - post_turn_start_ms) >= STEER_POST_TURN_MS) {
+            post_turn = false;
+        } else {
+            // Scale the whole correction: same balance, harder push
+            turn_right *= STEER_POST_TURN_GAIN;
+            limit = STEER_POST_TURN_MAX_DEG;
+        }
+    }
+    float angle = apply(turn_right, limit);
 
     #ifdef DEBUG_VERBOSE
     char a[8], l[8], r[8], line[48];
@@ -209,3 +263,4 @@ float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms){
 SteerMode steer_mode(){
     return mode;
 }
+ 

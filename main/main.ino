@@ -45,7 +45,7 @@
 // ---- Tunable behaviour -----------------------------------------------------
 #ifdef COURSE_TEST
 #define SERVO_UPDATE_MS       20UL     // steering period
-#define START_DELAY_MS        3000UL   // after calibration, before the fans spin up
+#define START_DELAY_MS        1000UL   // after calibration, before the fans spin up
 #define RUN_TIME_MS           60000UL  // fans off and servo centered after this
 #define TRIM_TEST_THRUST_PERCENT FSM_MOVE_THRUST_PERCENT  // TRIM_TEST: same as the
                                       // straights, since the offset needed scales with thrust

@@ -216,9 +216,11 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
         if (timed_out(now_ms, FSM_BRAKE_MS)) {
             // Landed. Outer IR still long on the first Brake: stopped short,
             // go straight a bit more. Otherwise rotate from (nearly) rest
-            // if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
-            //     enter(FSM_ADVANCE, now_ms);
-            // else
+            #ifdef FSM_USE_ADVANCE
+            if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
+                enter(FSM_ADVANCE, now_ms);
+            else
+            #endif
                 enter(FSM_TURN, now_ms);
         }
         break;

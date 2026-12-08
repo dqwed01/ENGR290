@@ -59,16 +59,16 @@
 // Too slow going against the slope: raise FSM_LIFT_AGAINST_SLOPE_PERCENT.
 // Too fast going with it: lower FSM_LIFT_WITH_SLOPE_PERCENT.
 // Set both to FSM_REGULAR_LIFT_PERCENT to go back to one lift for every leg.
-#define FSM_LIFT_WITH_SLOPE_PERCENT     80   // downhill legs
-#define FSM_LIFT_AGAINST_SLOPE_PERCENT  85   // uphill legs
+#define FSM_LIFT_WITH_SLOPE_PERCENT     75   // downhill legs
+#define FSM_LIFT_AGAINST_SLOPE_PERCENT  90   // uphill legs
 
 // 1 if the first leg (from the start position) goes with the slope
 // (downhill, the faster one), 0 if it goes against it. Flips on every 180.
-#define FSM_FIRST_LEG_WITH_SLOPE   0
+#define FSM_FIRST_LEG_WITH_SLOPE   0   // the run always starts uphill
 
 // Lift during Rotate. Less lift = more skirt friction, so the craft slides
 // less while it spins, but too little and it won't rotate.
-#define FSM_TURN_LIFT_PERCENT     65
+#define FSM_TURN_LIFT_PERCENT     75
 
 // Thrust while going straight. Lower = slower down the leg and less speed to
 // carry into the turn, but a slower run overall.
@@ -79,8 +79,8 @@
 // Used in Move and Cross; flips on every 180 with the lift, set by
 // FSM_FIRST_LEG_WITH_SLOPE. Set both to FSM_MOVE_THRUST_PERCENT for one
 // thrust on every leg. (Advance keeps FSM_ADVANCE_THRUST_PERCENT.)
-#define FSM_THRUST_WITH_SLOPE_PERCENT     35   // downhill legs
-#define FSM_THRUST_AGAINST_SLOPE_PERCENT  50   // uphill legs
+#define FSM_THRUST_WITH_SLOPE_PERCENT     25   // downhill legs
+#define FSM_THRUST_AGAINST_SLOPE_PERCENT  60   // uphill legs
 
 // Thrust during Rotate. Lower = less sideways shove (the fan is at the
 // front, so turning also pushes the craft toward the turn side), but a
@@ -129,6 +129,10 @@
 // divider tip mid-turn (run13). Too long only adds time on the ground.
 // 500 set by hand on the craft.
 #define FSM_BRAKE_MS          500UL
+
+// Advance on/off. Off: Brake always goes straight to Rotate. Uncomment to
+// bring Advance back (the settings below are only used when it's on).
+// #define FSM_USE_ADVANCE
 
 // Advance: after the first Brake, an outer IR reading over this means the
 // craft stopped short of where it should turn: go straight until it reads

@@ -124,6 +124,59 @@
 // steered it back the way it came.
 #define STEER_IR_MAX_OFF_DEG 20.0f
 
+// ---- Leg heading (steer_update) ----------------------------------------------
+// Heading hold (an opening, no wall close, or too far off the leg) aims at
+// the leg's heading. Before, it held whatever yaw the craft last had while
+// IR balance or wall follow ran, so a crooked moment right before the walls
+// dropped out (e.g. after a turn) carried on as a straight but angled run.
+// Comment out to go back to holding the last yaw.
+#define STEER_HOLD_LEG_HEADING
+
+// The leg's heading starts as a gyro estimate: the start yaw, then +/-180
+// per turn. Gyro drift, or a craft placed crooked at the start, makes it
+// point a few deg off the track. While IR balance is steady (centered and
+// not sliding sideways, below), the leg's heading is slowly pulled to the
+// yaw the craft actually has, since that's the heading that travels along
+// the track. On the floor's slope that includes the nose-into-the-slope
+// angle it needs to hold the center (fsm.h). Only steering uses it: the
+// FSM's turn targets still come from the start yaw +/-180.
+// Comment out to keep the gyro estimate for the whole leg.
+#define STEER_LEG_ANCHOR
+
+// Steady = all of these, for STEER_ANCHOR_MIN_MS in a row:
+#define STEER_ANCHOR_ERR        0.05f   // |IR error| under this (~3 deg / a few cm off center)
+#define STEER_ANCHOR_LAT_RATE   0.10f   // IR error changing slower than this per second
+#define STEER_ANCHOR_YAW_RATE   10.0f   // rotating slower than this (deg/s)
+#define STEER_ANCHOR_MIN_MS     300UL
+
+// How fast the leg's heading follows once steady: ~63 % of the way in this
+// many seconds. Shorter fixes a bad heading quicker but also follows a
+// bad moment of IR more.
+#define STEER_ANCHOR_TAU_S      1.0f
+
+// The most the anchor may move the leg's heading from the gyro estimate
+// (deg). A cap so a long run of bad IR readings can't swing it far.
+#define STEER_ANCHOR_MAX_DEG    15.0f
+
+// ---- After a turn (steer_update) ---------------------------------------------
+// For STEER_POST_TURN_MS after each 180, the whole going-straight correction
+// (IR balance, wall follow, heading hold, and all their damping) is
+// multiplied by STEER_POST_TURN_GAIN and capped at STEER_POST_TURN_MAX_DEG
+// instead of STEER_MAX_DEG. Scaling everything together keeps the balance
+// between the terms (where the craft settles, e.g. the nose angle in the
+// far-wall follow) and only makes it react harder and faster.
+// Not used on the first leg. 1.0 = off.
+// Still drifts after a turn: raise the gain. Weaves / overcorrects: lower it.
+#define STEER_POST_TURN_GAIN     1.5f
+
+// How long the stronger steering lasts after a 180 (from the start of the
+// new leg, i.e. once Stop or Cross hands over to Move). 0 = the whole leg.
+#define STEER_POST_TURN_MS       3000UL
+
+// Max servo deflection while the stronger steering is on (STEER_MAX_DEG is
+// 45). Keep it under ~60 or most of the thrust goes sideways.
+#define STEER_POST_TURN_MAX_DEG  55.0f
+
 // ---- Turning (steer_to_heading) ---------------------------------------------
 // Servo deg per deg of heading error.
 #define STEER_KP_TURN        1.5f
@@ -133,7 +186,7 @@
 // the turn side by ~2cos(angle) and back down the course by ~2sin(angle)
 // (in units of the fan's push): 60 deg -> 1.00 / 1.73, 75 -> 0.52 / 1.93.
 // run8 at 60: slid too far over and the tail hit the outer top corner.
-#define STEER_TURN_MAX_DEG   75.0f
+#define STEER_TURN_MAX_DEG   60.0f
 
 // Max deflection while the turn still has to go left. At the same
 // deflection the craft pivots much harder to the left, with less forward
@@ -142,7 +195,7 @@
 // ones. 55 -> servo -58. Braking (the servo reversed) and right turns keep
 // STEER_TURN_MAX_DEG.
 // Still too sharp / hits the tip: lower. Swings too wide into the top wall: raise.
-#define STEER_TURN_LEFT_MAX_DEG 50.0f
+#define STEER_TURN_LEFT_MAX_DEG 55.0f
 
 // Servo deg per deg/s of yaw rate (damping), in turns. The servo starts
 // reversing (braking) when the rate exceeds KP_TURN / KD_TURN x the angle
@@ -175,7 +228,8 @@ enum SteerMode {
 // Call at the start of each leg. Centers the servo (plus trim) and uses
 // yaw_deg as the initial heading to hold and as the leg's heading.
 // outer_side: the side of the outer wall after a turn, +1 = left,
-// -1 = right; 0 when unknown (first leg).
+// -1 = right; 0 when unknown (first leg). A nonzero outer_side also starts
+// the stronger post-turn steering (STEER_POST_TURN_GAIN).
 void steer_init(float yaw_deg, int8_t outer_side);
 
 // Call at a fixed period (e.g. every 20 ms). ir_left_cm / ir_right_cm come
@@ -192,3 +246,4 @@ float steer_to_heading(float target_yaw_deg, float yaw_deg, uint32_t now_ms);
 SteerMode steer_mode();
 
 #endif
+ 
