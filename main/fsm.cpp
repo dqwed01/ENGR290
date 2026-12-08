@@ -97,10 +97,13 @@ static bool ir_valid(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
 }
 
-// The wall beside the craft, as the steering sees it (STEER_IR_CLOSE_CM).
-// Longer valid readings look past the divider tip or into an opening
+// The wall beside the craft (STEER_IR_CLOSE_CM). Longer readings look past
+// the divider tip or into an opening. Any successful reading counts, even
+// under STEER_IR_MIN_CM: that short, the craft is against the wall. Without
+// it, hugging a wall kept the turn check from ever starting (only -1 is a
+// failed read)
 static bool ir_close(float cm){
-    return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_CLOSE_CM;
+    return cm >= 0 && cm <= STEER_IR_CLOSE_CM;
 }
 
 // Learns what left + right reads between two walls. Only learns with both
