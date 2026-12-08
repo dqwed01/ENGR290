@@ -2,7 +2,8 @@
 ' Move and Turn are composite states. Turn's substates are FSM_BRAKE,
 ' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code. The turn has a timeout so a missed reading can't
 ' leave the craft spinning in place.
-' Under bar: the ultrasonic sees the bar while going straight (once per run).
+' Under bar: the ultrasonic sees the bar (once per run). Drawn in Move, but it
+' can interrupt any state, and the craft goes back to that state after 2 s.
 
 @startuml fsm
 
@@ -29,7 +30,7 @@ skinparam state {
 
 state Move #E3F2FD {
   state BarCheck <<choice>>
-  state "Under bar" as M_Bar : lift + thrust off, servo centered\nland under the bar
+  state "Under bar" as M_Bar : lift + thrust off, servo unchanged\nland under the bar
   state "Go straight" as M_Steer : steer_update(): IR balance (both walls close),\nwall follow (one wall), or heading hold\nthrust FSM_MOVE_THRUST_PERCENT
   state TurnCheck <<choice>>
 

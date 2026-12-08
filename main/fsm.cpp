@@ -29,6 +29,7 @@ static bool with_slope = FSM_FIRST_LEG_WITH_SLOPE;  // turn_target's leg goes do
 static uint32_t bar_boost_ms = 0;   // FSM_BAR_BOOST: when the lift went to max, 0 = not boosting
 static uint8_t under_bar_count = 0; // ultrasonic readings in a row at the bar
 static bool under_bar_done = false; // the run has been under the bar (once per run)
+static FsmState bar_resume = FSM_MOVE; // Under bar: the state to go back to
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -159,12 +160,13 @@ static bool timed_out(uint32_t now_ms, uint32_t limit_ms){
     return (uint32_t)(now_ms - state_start_ms) >= limit_ms;
 }
 
-static void enter(FsmState next, uint32_t now_ms){
+// resume: going back to a turn state after Under bar. Rotate and Cross keep
+// how far they got instead of starting over
+static void enter(FsmState next, uint32_t now_ms, bool resume = false){
     state = next;
     state_start_ms = now_ms;
     cond_since_ms = 0;
     bar_boost_ms = 0;  // a boost only lasts while in Move
-    under_bar_count = 0;  // readings in a row only count within one Move
 
     switch (next) {
     case FSM_MOVE:
@@ -187,11 +189,13 @@ static void enter(FsmState next, uint32_t now_ms){
         set_thrust(0);
         break;
     case FSM_TURN:
-        cross_checked = false;
-        cross = false;
-        // Watch for this turn's outer-wall hit (STEER_OUTER_HIT): the new
-        // leg's outer wall is on the side away from the turn
-        steer_hit_arm(-turn_dir);
+        if (!resume) {
+            cross_checked = false;
+            cross = false;
+            // Watch for this turn's outer-wall hit (STEER_OUTER_HIT): the new
+            // leg's outer wall is on the side away from the turn
+            steer_hit_arm(-turn_dir);
+        }
         // The turn at the bottom of the slope (after a downhill leg) has its own fans
         if (ending_leg_uphill()) {
             set_lift(FSM_TURN_LIFT_PERCENT);
@@ -210,11 +214,11 @@ static void enter(FsmState next, uint32_t now_ms){
         servo_set_angle(STEER_TRIM_DEG);
         break;
     case FSM_UNDER_BAR:
-        // Land under the bar: both fans off, servo centered
+        // Land under the bar: both fans off. The servo stays where it was,
+        // so the craft carries on in the same direction afterward
         under_bar_done = true;
         set_lift(0);
         set_thrust(0);
-        servo_set_angle(STEER_TRIM_DEG);
         break;
     case FSM_ADVANCE:
         // Straight ahead: servo centered, no steering. steer_update() here
@@ -229,7 +233,7 @@ static void enter(FsmState next, uint32_t now_ms){
     case FSM_CROSS:
         // Drive at an angle toward the outer wall, then turn back to the leg
         cross_heading = turn_target - turn_dir * FSM_CROSS_ANGLE_DEG * STEER_YAW_SIGN;
-        cross_back = false;
+        if (!resume) cross_back = false;
         set_lift(leg_lift());  // already on the new leg
         set_thrust(leg_thrust());
         break;
@@ -261,15 +265,18 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float us_cm, float yaw_
         steer_hit_watch(ir_left_cm, ir_right_cm, counts, now_ms);
     }
 
+    // The bar overhead, in any state: land under it, then carry on with
+    // whatever the craft was doing
+    if (state != FSM_UNDER_BAR && under_bar_seen(us_cm)) {
+        bar_resume = state;
+        enter(FSM_UNDER_BAR, now_ms);
+        return state;
+    }
+
     switch (state) {
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
         bar_boost(now_ms);  // a sudden stop: bar on the floor
-        if (under_bar_seen(us_cm)) {
-            // The bar overhead: land under it, then carry on down this leg
-            enter(FSM_UNDER_BAR, now_ms);
-            break;
-        }
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
         // Only look for an opening once this leg's corridor has been in view
@@ -323,10 +330,10 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float us_cm, float yaw_
         break;
 
     case FSM_UNDER_BAR:
-        // Back to Move on the same leg: enter(FSM_MOVE) brings back the
-        // leg's fans and restarts the turn check's wait for the walls
+        // Back to the state the bar interrupted, with its fans. Move
+        // restarts the turn check's wait for the walls
         if (timed_out(now_ms, FSM_UNDER_BAR_MS))
-            enter(FSM_MOVE, now_ms);
+            enter(bar_resume, now_ms, true);
         break;
 
     case FSM_ADVANCE: {
