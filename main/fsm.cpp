@@ -287,11 +287,15 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             float remaining = (turn_target - yaw_deg) * turn_dir * STEER_YAW_SIGN;  // > 0 until 180
             // Once, FSM_CROSS_CHECK_DEG into the turn: the outer IR is about
             // square to the return corridor's outer wall. Too far from it ->
-            // end the turn here and Cross over
+            // end the turn here and Cross over. Already close to it -> end
+            // the turn here too, before the fan pushes the craft further
+            // over into it (FSM_EARLY_STOP_CM)
             if (!cross_checked && remaining <= 180.0f - FSM_CROSS_CHECK_DEG) {
                 cross_checked = true;
-                cross = outer_ir(ir_left_cm, ir_right_cm) > FSM_CROSS_CHECK_CM;
-                if (cross) {
+                float outer_cm = outer_ir(ir_left_cm, ir_right_cm);
+                cross = outer_cm > FSM_CROSS_CHECK_CM;
+                bool too_close = ir_valid(outer_cm) && outer_cm < FSM_EARLY_STOP_CM;
+                if (cross || too_close) {
                     enter(FSM_STOP, now_ms);
                     break;
                 }

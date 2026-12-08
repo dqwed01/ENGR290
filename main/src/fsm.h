@@ -25,7 +25,10 @@
  *         steer_to_heading(). The leg's heading is the corridor's: the
  *         start yaw, then +/-180 per turn, never the yaw at the opening.
  *         The course's U-turn is two 90 deg bends, but stopping at 90
- *         stalled the spin, so it's done in one go.
+ *         stalled the spin, so it's done in one go. It stops early, at
+ *         FSM_CROSS_CHECK_DEG, when the outer IR says the craft is already
+ *         close to the outer wall (FSM_EARLY_STOP_CM): the fan would push it
+ *         on into the wall.
  * Stop:   both fans off, servo centered, so the craft lands and the next leg
  *         starts from rest. Otherwise the turn launched it down the return
  *         leg faster than it came in.
@@ -226,6 +229,20 @@
 // STEER_IR_MAX_CM counts as short too. A failed read (-1) doesn't.
 // Example (run22): R 72 at 135 deg -> short -> Stop now, then Cross.
 #define FSM_CROSS_CHECK_CM    48.0f
+
+// At the same check, an outer IR reading under this means the craft is
+// already close to the outer wall: Rotate stops right there (no Cross).
+// The thrust fan is at the front, so every degree of Rotate with the fans
+// on pushes the craft further toward that wall; turns that went on to 180
+// ended against it, mostly right turns. The leftover spin (~20-30 deg)
+// and Move's heading hold finish the 180.
+// A guess: no log of the official course yet. For scale, centered in a
+// 60 cm corridor the outer IR reads ~20 cm square to the wall.
+// Still ends against the outer wall: raise. Ends short (Cross after it,
+// or far from the outer wall): lower.
+// An IR pressed against the wall (under ~10 cm) reads long, so this can't
+// see a craft already touching it.
+#define FSM_EARLY_STOP_CM     50.0f
 
 // Cross stops crossing and turns back once the outer IR reads this or less
 // (for FSM_CONFIRM_MS). The craft keeps sliding toward the outer wall while

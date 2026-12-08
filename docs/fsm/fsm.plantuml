@@ -53,7 +53,7 @@ state Turn #FFF3E0 {
   T_Brake -down-> T_Rotate : after FSM_BRAKE_MS
   T_Brake -right-> T_Advance : first Brake only,\nend of an uphill leg,\nafter FSM_BRAKE_MS,\nouter IR > 20 cm
   T_Advance -left-> T_Brake : outer IR < 20 cm
-  T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)\nor **short**: at 135°, outer IR > 48 cm
+  T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)\nor **short**: at 135°, outer IR > 48 cm\nor **too close**: at 135°, outer IR < 50 cm
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
   T_Stop -right-> T_Cross : short,\nafter FSM_STOP_MS
   T_Cross -down-> [*] : turned back
