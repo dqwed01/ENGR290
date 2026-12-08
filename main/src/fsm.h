@@ -8,7 +8,7 @@
  * The bar check (lift fan off) isn't implemented yet.
  *
  *   Move -> Brake -> Rotate -> Stop -> Move
- *           Brake -> Advance -> Brake               (short of the top, once)
+ *           Brake -> Advance -> Brake               (short of the top, uphill, once)
  *                              Stop -> Cross -> Move  (turn ended short)
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
@@ -16,7 +16,8 @@
  * Brake:  both fans off, servo already at full turn, so the craft lands and
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
- * Advance: only when the first Brake landed with the outer IR (the side
+ * Advance: only at the end of an uphill leg (FSM_FIRST_LEG_WITH_SLOPE), and
+ *         only when the first Brake landed with the outer IR (the side
  *         away from the turn) over FSM_ADVANCE_CM: fans back on, servo
  *         centered (no steering), straight ahead until it reads under that, then
  *         Brake again and Rotate. At most once per turn.
@@ -130,14 +131,15 @@
 // 500 set by hand on the craft.
 #define FSM_BRAKE_MS          500UL
 
-// Advance on/off. Off: Brake always goes straight to Rotate. Uncomment to
-// bring Advance back (the settings below are only used when it's on).
-// #define FSM_USE_ADVANCE
+// Advance on/off. Off: Brake always goes straight to Rotate. Comment out to
+// turn Advance off (the settings below are only used when it's on).
+#define FSM_USE_ADVANCE
 
-// Advance: after the first Brake, an outer IR reading over this means the
-// craft stopped short of where it should turn: go straight until it reads
-// under it, then Brake again. A reading past STEER_IR_MAX_CM counts as over,
-// a failed read (-1) doesn't.
+// Advance: after the first Brake at the end of an uphill leg, an outer IR
+// reading over this means the craft stopped short of where it should turn:
+// go straight until it reads under it, then Brake again. Never after a
+// downhill leg: that one arrives fast and overshoots, not short. A reading
+// past STEER_IR_MAX_CM counts as over, a failed read (-1) doesn't.
 // For scale (run30, left turn): the outer (right) IR read 16-17 cm the whole
 // way up the corridor and at the Brake, so it wouldn't have advanced.
 // Advances when it shouldn't: raise. Turns too early: lower.

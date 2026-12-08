@@ -44,15 +44,15 @@ state Move #E3F2FD {
 
 state Turn #FFF3E0 {
   state "Brake" as T_Brake : lift + thrust off, servo at full turn\nland at the opening: rotate from rest
-  state "Advance" as T_Advance : lift + thrust on, servo centered\ngo straight up the leg until\nthe outer IR reads < 25 cm (or 3 s timeout)
+  state "Advance" as T_Advance : lift + thrust on, servo centered\ngo straight up the leg until\nthe outer IR reads < 20 cm (or 3 s timeout)
   state "Rotate" as T_Rotate : steer_to_heading(leg heading ±180°)\nP + yaw-rate damping\none continuous rotation
   state "Stop" as T_Stop : lift + thrust off, servo centered\nland and stop: next leg starts from rest
   state "Cross" as T_Cross : steer_to_heading(leg heading ±120°)\nnose 60° toward the outer wall\ndrive over until the outer IR reads ≤ 45 cm,\nthen steer_to_heading(leg heading)\nuntil within 20° (or 5 s timeout)
 
   [*] -down-> T_Brake
   T_Brake -down-> T_Rotate : after FSM_BRAKE_MS
-  T_Brake -right-> T_Advance : first Brake only,\nafter FSM_BRAKE_MS,\nouter IR > 25 cm
-  T_Advance -left-> T_Brake : outer IR < 25 cm
+  T_Brake -right-> T_Advance : first Brake only,\nend of an uphill leg,\nafter FSM_BRAKE_MS,\nouter IR > 20 cm
+  T_Advance -left-> T_Brake : outer IR < 20 cm
   T_Rotate -down-> T_Stop : 10° before ±180°,\nor within 15° of ±180° and |rate| < 40°/s\n(or 5 s timeout)\nor **short**: at 135°, outer IR > 48 cm
   T_Stop -down-> [*] : **move cond**\nafter FSM_STOP_MS
   T_Stop -right-> T_Cross : short,\nafter FSM_STOP_MS

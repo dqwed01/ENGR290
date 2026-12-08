@@ -43,6 +43,14 @@ static uint8_t leg_thrust(){
     return with_slope ? FSM_THRUST_WITH_SLOPE_PERCENT : FSM_THRUST_AGAINST_SLOPE_PERCENT;
 }
 
+// Between the opening and the end of the 180 (Brake, Advance): true
+// if the leg that's ending went uphill. with_slope already flipped to the
+// next leg at the opening, so the next leg going downhill means this one
+// went uphill
+static bool ending_leg_uphill(){
+    return with_slope;
+}
+
 static bool ir_valid(float cm){
     return cm >= STEER_IR_MIN_CM && cm <= STEER_IR_MAX_CM;
 }
@@ -147,8 +155,8 @@ static void enter(FsmState next, uint32_t now_ms){
         // from the turn
         advanced = true;
         servo_set_angle(STEER_TRIM_DEG);
-        // Still on the leg that's ending: the flip already happened at the opening
-        set_lift(with_slope ? FSM_LIFT_AGAINST_SLOPE_PERCENT : FSM_LIFT_WITH_SLOPE_PERCENT);
+        // Still on the leg that's ending, which is always uphill here
+        set_lift(FSM_LIFT_AGAINST_SLOPE_PERCENT);
         set_thrust(FSM_ADVANCE_THRUST_PERCENT);
         break;
     case FSM_CROSS:
@@ -214,10 +222,12 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
 
     case FSM_BRAKE:
         if (timed_out(now_ms, FSM_BRAKE_MS)) {
-            // Landed. Outer IR still long on the first Brake: stopped short,
-            // go straight a bit more. Otherwise rotate from (nearly) rest
+            // Landed. Outer IR still long on the first Brake at the top of an
+            // uphill leg: stopped short, go straight a bit more. Otherwise
+            // rotate from (nearly) rest
             #ifdef FSM_USE_ADVANCE
-            if (!advanced && outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
+            if (!advanced && ending_leg_uphill() &&
+                outer_ir(ir_left_cm, ir_right_cm) > FSM_ADVANCE_CM)
                 enter(FSM_ADVANCE, now_ms);
             else
             #endif
