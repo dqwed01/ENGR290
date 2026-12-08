@@ -1,8 +1,6 @@
-' Hovercraft FSM — matches main/fsm.cpp (constants in main/src/fsm.h).
+' Hovercraft FSM: matches main/fsm.cpp (constants in main/src/fsm.h).
 ' Move and Turn are composite states. Turn's substates are FSM_BRAKE,
-' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code. The turn has a timeout so a missed reading can't
-' leave the craft spinning in place.
-' Under bar: the ultrasonic sees the bar while going straight (once per run).
+' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code.
 
 @startuml fsm
 
@@ -30,7 +28,7 @@ skinparam state {
 state Move #E3F2FD {
   state BarCheck <<choice>>
   state "Under bar" as M_Bar : lift + thrust off, servo centered\nland under the bar
-  state "Go straight" as M_Steer : steer_update(): IR balance (both walls close),\nwall follow (one wall), or heading hold\nthrust FSM_MOVE_THRUST_PERCENT
+  state "Go straight" as M_Steer : steer_update(): IR balance (both walls close),\nwall follow (one wall), or heading hold\nlift + thrust per leg (uphill / downhill)
   state TurnCheck <<choice>>
 
   [*] -down-> BarCheck : bar?

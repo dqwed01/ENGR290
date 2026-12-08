@@ -2,21 +2,16 @@
 #define UTIL_H
 
 #include <stdint.h>
-#include "uart.h"
 
-//Constant Definitions
-#define INPUT 0
 #define OUTPUT 1
-#define HIGH 1
-#define LOW 0
+#define HIGH   1
 
-//Register Operations
+// Register bit operations
 #define DIGITAL_WRITE_HIGH(x,y) (x) |= (1U<<(y))
-#define DIGITAL_WRITE_LOW(x,y) (x) &= ~(1U<<(y))
-#define DIGITAL_TOGGLE(x,y) (x) ^= (1U<<(y))
-#define DIGITAL_READ(x,y) (((x) >> (y)) & 1U)
+#define DIGITAL_WRITE_LOW(x,y)  (x) &= ~(1U<<(y))
+#define DIGITAL_READ(x,y)       (((x) >> (y)) & 1U)
 
+// One 10-bit conversion on ADC channel `pin`, or 0xFFFF on failure.
+uint16_t adc_read(uint8_t pin);
 
-//Return the length of how long a pulse lasted
-uint16_t adc_read(uint8_t);
 #endif

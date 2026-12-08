@@ -1,50 +1,41 @@
-# ENGR290
+# ENGR 290 Hovercraft
 
-Programming for the Arduino Nano will be done on VSCode and uploaded using Arduino.
+Firmware for an autonomous hovercraft on an Arduino Nano (ATmega328P, 16 MHz), written in bare-metal AVR C++ without the Arduino libraries. The craft runs the course on its own: it goes straight down each corridor, takes a 180° turn at each end, and lands for 2 s when it passes under the overhead bar.
 
-## State Machine
-![UML diagram](docs/fsm/fsm.svg)
+## Hardware
 
-## Build options
+| Part | Connection | Driven by |
+| --- | --- | --- |
+| Lift fan | PD6 (OC0A) | Timer0 phase-correct PWM, 122.5 Hz |
+| Thrust fan (on the steering servo) | PD5 (OC0B) | Timer0 phase-correct PWM, 122.5 Hz |
+| Steering servo | PB1 (OC1A) | Timer1 fast PWM, 20 ms period, 1.5 ms center |
+| MPU6050 IMU | TWI (A4/A5) | Polled at 100 Hz: yaw from the integrated gyro |
+| 2 × Sharp GP2Y0A21 IR (left, right) | ADC0, ADC1 | Median of 5 reads + moving average |
+| Ultrasonic sensor | Trig PB4, Echo PB0 | Echo pulse timed against Timer2 |
 
-Set in [main/src/global.h](main/src/global.h) by commenting `#define` lines in or out.
+Timer2 also provides the 1 ms system tick (`timer_millis()`).
 
-| Option | Effect |
-|---|---|
-| `COURSE_TEST` | Course run: go straight and take U-turns ([main/src/fsm.h](main/src/fsm.h)), fans on. Off: sensor mode, fans off, sensors read for the streams and log. |
-| `IMU_STREAM` / `IR_STREAM` / `IR_RAW_STREAM` / `US_STREAM` | Add that sensor to the live USB stream, see below. Never blocks the main loop. |
-| `EEPROM_LOG` | On-device sensor log, see below. |
-| `DEBUG_VERBOSE` | Text prints from every sensor read, steering step and FSM change. Blocking, and not plotter format. |
-| `ADC_REF_AREF` | ADC uses the external AREF pin instead of AVCC. Only if something is wired to AREF. |
+## State machine
 
-The build warns about combinations that don't work well, such as blocking prints during `COURSE_TEST`.
+![FSM diagram](docs/fsm/fsm.svg)
 
-## On-device logging
+Every 20 ms the main loop reads both IR sensors and calls `fsm_update()`. It reads the ultrasonic sensor every 60 ms. The IMU is read on every pass of the loop. The states and their constants are described at the top of [main/src/fsm.h](main/src/fsm.h).
 
-During a run the hovercraft logs the servo angle, yaw and both IR distances (what the steering and turning use) to the Nano's internal EEPROM. The log holds 254 samples spread over `LOG_DURATION_MS` from fan power-up (15 s, so one every 60 ms) in [main/src/logger.h](main/src/logger.h). Acceleration isn't logged; stream it with `IMU_STREAM`. Logging is turned on by `#define EEPROM_LOG` in [main/src/global.h](main/src/global.h). Comment it out and the board boots straight into the main loop with no prompt.
+## Code layout
 
-1. **Arm:** connect USB, open the Serial Monitor at 9600 baud, and send `e` at the `log:` boot prompt. Old data is kept until you do this.
-2. **Run:** unplug USB and power up on battery. An armed log starts recording when the fans power up (`COURSE_TEST`; at boot in sensor mode) and stops after 15 s or when the power goes off. Plugging in USB on its own doesn't use up an armed log, but with `COURSE_TEST` the fans still start 3 s after boot.
-3. **Download:** plug USB back in, open the Serial Monitor, and send `d` within 5 s of the prompt. Or run
-   `python3 tools/download_log.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`; add `--arm` to set up the next run).
+| File | Contents |
+| --- | --- |
+| [main/main.ino](main/main.ino) | Start-up, run timer, main loop |
+| [main/fsm.cpp](main/fsm.cpp) | Move / Turn state machine: opening detection, braking, the 180° turn, fan settings per leg |
+| [main/steering.cpp](main/steering.cpp) | Servo control: IR balance, wall follow, heading hold, and turning to a heading |
+| [main/imu.cpp](main/imu.cpp) | MPU6050 driver over TWI, yaw integration, acceleration peaks |
+| [main/infrared.cpp](main/infrared.cpp) | IR distance with filtering |
+| [main/ultrasonic.cpp](main/ultrasonic.cpp) | Ultrasonic distance |
+| [main/timer.cpp](main/timer.cpp) | Timer0/1/2 setup, `timer_millis()`, `timer_micros()` |
+| [main/servo.cpp](main/servo.cpp), [main/pwm.cpp](main/pwm.cpp), [main/util.cpp](main/util.cpp) | Servo angle, fan duty cycle, ADC read |
 
-At the prompt, `q` continues booting. When the log isn't armed, the board boots normally after 5 s with no command, so the hovercraft still runs without a laptop attached.
+Tuning constants are in the headers under [main/src/](main/src/).
 
-## Live sensor stream
+## Building
 
-The board sends one line over USB 10 times a second in Arduino Serial Plotter format, with a section for each sensor turned on in [main/src/global.h](main/src/global.h):
-
-| Option | Fields |
-|---|---|
-| `IMU_STREAM` | `yaw` `roll` `pitch` (deg), `ax` `ay` `az` (g) |
-| `IR_STREAM` | `ir1` `ir2` (cm) |
-| `IR_RAW_STREAM` | `ir1_raw` `ir2_raw` (cm): IR before the moving average, for tuning the filter |
-| `US_STREAM` | `us` (cm) |
-
-Sending never blocks the main loop, but the loop must keep spinning (no `_delay_ms`) or the stream stalls. The 9600-baud link carries about 96 bytes per line at 10 Hz. IMU + IR + US fits; with `IR_RAW_STREAM` on as well the rate drops to about 8 Hz. Failed reads show as -1. `COURSE_TEST` doesn't read the ultrasonic sensor yet, so `us` stays -1 there.
-
-- **Watch:** open the Serial Plotter at 9600 baud. Click legend entries to hide the series you don't need.
-- **Record:** close the Serial Monitor/Plotter, then run
-  `python3 tools/stream_sensors.py /dev/cu.usbserial-XXXX -o run1.csv` (needs `pip install pyserial`). The CSV columns match the enabled sensors. Ctrl+C stops and saves. Opening the port resets the board, so keep it still for the ~4.5 s gyro calibration.
-
-The stream is independent of `EEPROM_LOG`, which always logs the same fields. The stream needs the cable plugged in, so it's for bench and tethered tests.
+Open `main/main.ino` in the Arduino IDE, select **Arduino Nano** (ATmega328P), and upload. The GitHub workflow in `.github/workflows/` compiles the sketch on every push.
