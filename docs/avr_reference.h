@@ -1,8 +1,9 @@
 /*
  * avr_reference.h: hover documentation for the ATmega328P registers used in this project.
  *
- * EDITOR-ONLY. VS Code force-includes this file for IntelliSense (see
- * .vscode/c_cpp_properties.json -> "forcedInclude"). The Arduino build never sees it.
+ * EDITOR-ONLY. The Arduino build never sees it. To use it, add this to the configuration in
+ * .vscode/c_cpp_properties.json (with the avr-gcc include folder in "includePath"):
+ *     "forcedInclude": ["${workspaceFolder}/docs/avr_reference.h"]
  *
  * How it works: it includes the real avr-libc headers, then #undef's each documented
  * macro and re-#define's it with the EXACT SAME definition, generated from avr-gcc -dM,
@@ -103,7 +104,7 @@
  * Port B Input Pins register.
  * Reading gives the actual logic level on each pin right now (input or output).
  * Writing a 1 to a bit TOGGLES the corresponding PORTB bit.
- * This project: read_pulse() reads PINB to time the ultrasonic echo on PB0.
+ * This project: echo_high() in ultrasonic.cpp reads PINB to watch the ultrasonic echo on PB0.
  */
 #define PINB _SFR_IO8(0x03)
 
@@ -158,14 +159,14 @@
 #undef PB0
 /**
  * Port B bit 0 = Nano D8. Also ICP1 (Timer1 input capture pin).
- * This project: US1_ECHO.
+ * This project: US_ECHO_PIN, the ultrasonic echo (timed with timer_micros()).
  */
 #define PB0 PORTB0
 
 #undef PB1
 /**
  * Port B bit 1 = Nano D9. Also OC1A (Timer1 compare A PWM output).
- * This project: servo signal (SERVO_PWM).
+ * This project: SERVO_PIN, the servo signal.
  */
 #define PB1 PORTB1
 
@@ -186,7 +187,7 @@
 #undef PB4
 /**
  * Port B bit 4 = Nano D12. Also SPI MISO.
- * This project: US1_TRIG.
+ * This project: US_TRIG_PIN, the ultrasonic trigger.
  */
 #define PB4 PORTB4
 
@@ -200,14 +201,14 @@
 #undef PC0
 /**
  * Port C bit 0 = Nano A0 = ADC0.
- * This project: IR distance sensor 1 input (IR_SENSOR1_PIN).
+ * This project: left IR sensor (IR_LEFT_ADC).
  */
 #define PC0 PORTC0
 
 #undef PC1
 /**
  * Port C bit 1 = Nano A1 = ADC1.
- * This project: IR distance sensor 2 input (IR_SENSOR2_PIN).
+ * This project: right IR sensor (IR_RIGHT_ADC).
  */
 #define PC1 PORTC1
 
@@ -228,12 +229,14 @@
 #undef PD0
 /**
  * Port D bit 0 = Nano D0 = UART RXD (USB-serial chip TX goes here).
+ * Unused in this project.
  */
 #define PD0 PORTD0
 
 #undef PD1
 /**
  * Port D bit 1 = Nano D1 = UART TXD (goes to the USB-serial chip -> Serial Monitor).
+ * Unused in this project.
  */
 #define PD1 PORTD1
 
@@ -254,14 +257,14 @@
 #undef PD5
 /**
  * Port D bit 5 = Nano D5. Also OC0B (Timer0 compare B PWM output).
- * This project: THRUST_FAN_PWM (OC0B, phase-correct PWM at 31.4 kHz).
+ * This project: THRUST_FAN_PIN (OC0B, phase-correct PWM at 122.5 Hz).
  */
 #define PD5 PORTD5
 
 #undef PD6
 /**
  * Port D bit 6 = Nano D6. Also OC0A (Timer0 compare A PWM output).
- * This project: LIFT_FAN_PWM (OC0A, phase-correct PWM at 31.4 kHz).
+ * This project: LIFT_FAN_PIN (OC0A, phase-correct PWM at 122.5 Hz).
  */
 #define PD6 PORTD6
 
@@ -293,7 +296,8 @@
  *                               5 clk/1024  6 ext T0 falling  7 ext T0 rising
  * Tick at 16 MHz: /8 = 0.5 us, /64 = 4 us, /256 = 16 us, /1024 = 64 us.
  * Phase-correct period = 2*TOP ticks (up 255 steps, down 255 steps); Fast PWM = TOP+1 ticks.
- * This project: CS00 -> /1 -> phase-correct PWM at 16 MHz / (2*255) = 31.4 kHz.
+ * This project: CS02 -> /256 -> phase-correct PWM at 16 MHz / 256 / 510 = 122.5 Hz.
+ * (At 31.4 kHz, clk/1, the fans barely responded between 60 and 80 % duty.)
  * Note: Arduino core's millis()/delay() use Timer0. This project doesn't call them.
  */
 #define TCCR0B _SFR_IO8(0x25)
@@ -311,7 +315,7 @@
  * Phase-correct non-inverting: duty = OCR0A / 255. 0 = solid low, 255 = solid high.
  * (Fast PWM gives (OCR0A + 1) / 256 instead, so 0 still leaves a 1-tick spike.)
  * In modes 5 and 7 it is TOP instead of a duty value.
- * This project: lift fan duty, written by pwm_set_duty(&OCR0A, FAN_PWM_TOP, percent).
+ * This project: lift fan duty, written by fans_set_lift(percent).
  */
 #define OCR0A _SFR_IO8(0x27)
 
@@ -319,7 +323,7 @@
 /**
  * Output Compare Register 0B (8-bit): PWM duty for OC0B (PD5/D5).
  * Phase-correct non-inverting: duty = OCR0B / 255. 0 = solid low, 255 = solid high.
- * This project: thrust fan duty, written by pwm_set_duty(&OCR0B, FAN_PWM_TOP, percent).
+ * This project: thrust fan duty, written by fans_set_thrust(percent).
  */
 #define OCR0B _SFR_IO8(0x28)
 
@@ -387,7 +391,7 @@
 
 #undef CS02
 /**
- * TCCR0B bit 2. Clock Select bit 2. CS02:0 = 100 -> clk/256 (16 us/tick).
+ * TCCR0B bit 2. Clock Select bit 2. CS02:0 = 100 -> clk/256 (16 us/tick, this project).
  */
 #define CS02 2
 
@@ -399,7 +403,7 @@
 
 #undef CS00
 /**
- * TCCR0B bit 0. Clock Select bit 0. CS02:0 = 001 -> clk/1 (this project), 011 -> clk/64.
+ * TCCR0B bit 0. Clock Select bit 0. CS02:0 = 001 -> clk/1, 011 -> clk/64.
  */
 #define CS00 0
 
@@ -477,8 +481,8 @@
 /**
  * Output Compare Register 1A (16-bit).
  * In PWM modes it is double-buffered: a new value takes effect at BOTTOM, so pulses never glitch.
- * This project: servo pulse width in 0.5 us ticks. SERVO_PWM_CENTER (3000) = 1.5 ms = centre.
- * servo_set_angle() writes SERVO_PWM_CENTER + 20*angle (10 us per degree, clamped to +/-80).
+ * This project: servo pulse width in 0.5 us ticks. SERVO_CENTER (3000) = 1.5 ms = centre.
+ * servo_set_angle() writes SERVO_CENTER + 20*angle (10 us per degree, clamped to +/-SERVO_MAX_DEG).
  */
 #define OCR1A _SFR_MEM16(0x88)
 
@@ -493,8 +497,9 @@
  * Input Capture Register 1 (16-bit).
  * Normally latches TCNT1 on an edge at ICP1 (PB0/D8), which is useful for timing pulses.
  * In WGM modes 8, 10, 12 and 14 it sets the TOP value instead.
- * This project: TOP = SERVO_PWM_TOP (39999) -> period 40000 * 0.5 us = 20 ms (50 Hz servo frame).
- * Because of that, input capture can't time the US1 echo on PB0.
+ * This project: TOP = SERVO_TOP (39999) -> period 40000 * 0.5 us = 20 ms (50 Hz servo frame).
+ * Because of that, input capture can't time the ultrasonic echo on PB0: ultrasonic.cpp polls
+ * the pin and times it with timer_micros() instead.
  */
 #define ICR1 _SFR_MEM16(0x86)
 
@@ -757,7 +762,7 @@
 #define TOV2 0
 
 /* ==========================================================================
- * USART0: serial to the PC
+ * USART0: serial to the PC (unused in this project)
  * ========================================================================== */
 
 #undef UBRR0H
@@ -807,7 +812,6 @@
  * bit 3 TXEN0  : enable transmitter, takes over PD1/TX.
  * bit 2 UCSZ02 : character size bit 2 (see UCSR0C).
  * bit 1 RXB80 / bit 0 TXB80 : 9th data bit in 9-bit mode.
- * This project: RXEN0 | TXEN0, no interrupts (polled).
  */
 #define UCSR0B _SFR_MEM8(0xC1)
 
@@ -1174,7 +1178,7 @@
 #define TW_MR_DATA_NACK 0x58
 
 /* ==========================================================================
- * ADC: IR sensor
+ * ADC: IR sensors
  * ========================================================================== */
 
 #undef ADMUX
@@ -1183,7 +1187,7 @@
  * bits 7:6 REFS1:0 : reference. 00 external AREF pin, 01 AVcc (5 V, cap on AREF), 11 internal 1.1 V.
  * bit 5    ADLAR   : left-adjust the result (then read only ADCH for 8 bits).
  * bits 3:0 MUX3:0  : input channel. 0..7 = ADC0..ADC7 (A0..A7), 1000 temp sensor, 1110 1.1 V, 1111 GND.
- * This project: adc_read() writes ADMUX = pin -> REFS = 00 (external AREF), channel ADC0 or ADC1.
+ * This project: adc_read() writes ADMUX = channel -> REFS = 00 (external AREF), ADC0 or ADC1.
  */
 #define ADMUX _SFR_MEM8(0x7C)
 
@@ -1197,6 +1201,7 @@
  * bit 3 ADIE  : interrupt on completion (ADC_vect).
  * bits 2:0 ADPS2:0 : prescaler. 000/001=/2 010=/4 011=/8 100=/16 101=/32 110=/64 111=/128.
  * Full 10-bit accuracy needs a 50-200 kHz ADC clock. 16 MHz / 128 = 125 kHz, about 104 us per conversion.
+ * This project: ADEN | ADPS2:0 = 111 (/128), polled through ADSC.
  */
 #define ADCSRA _SFR_MEM8(0x7A)
 
