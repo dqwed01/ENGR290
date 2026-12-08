@@ -27,6 +27,10 @@
  *     the divider tip line, ~30 cm too far from it (run19, run21).
  *   Heading hold: no wall close (an opening), or the craft is more than
  *     STEER_IR_MAX_OFF_DEG off the leg: hold a heading instead.
+ *   No centering (STEER_OUTER_HIT): the craft hit the outer wall at the
+ *     end of the turn or early in the leg. For the rest of the leg,
+ *     heading hold on the leg's heading only, plus a small push off a wall
+ *     it's nearly touching.
  * steer_to_heading() (turning): P on the heading error + yaw-rate damping.
  *
  * Everything is computed as a "turn right" amount, then mapped to the servo
@@ -178,6 +182,62 @@
 // 45). Keep it under ~60 or most of the thrust goes sideways.
 #define STEER_POST_TURN_MAX_DEG  STEER_MAX_DEG   // off (Minh-Tri had 55)
 
+// ---- Outer-wall hit after a turn (steer_update) ------------------------------
+// At the end of a 180 the craft can overshoot into the outer wall (the left
+// wall after a right turn, the right wall after a left turn). Centering it
+// from there swings the nose toward the divider side, and that yaw carries
+// on into the next turn. So after a hit on the outer wall, steering stops
+// centering for the rest of the new leg: heading hold on the leg's heading
+// only, plus a push off a wall it's nearly touching. A hit on the inner
+// (divider) side changes nothing. Comment out to turn it off.
+//
+// A hit counts from late in Rotate to early in the new leg, and is kept
+// through Stop and Cross until the leg starts:
+//   Rotate: only once within STEER_HIT_ROTATE_DEG of the new leg's heading
+//   Stop, Cross: always
+//   Move: for STEER_HIT_WINDOW_MS
+// The next turn's Rotate forgets it (steer_hit_arm()).
+#define STEER_OUTER_HIT
+
+// A hit is both of these within STEER_HIT_PAIR_MS of each other:
+//  - the outer IR reads STEER_HIT_IR_CM or less. Under ~10 cm the IR reads
+//    long (see STEER_IR_MIN_CM), so at contact it may not show: the
+//    reading on the way in counts. run26: the nose hit the outer wall at
+//    R 8.
+//  - a sideways jolt away from the outer wall (the wall pushing the craft
+//    back) of STEER_HIT_JOLT_G or more.
+// STEER_HIT_JOLT_G is a guess: no log has ay yet. Record runs with
+// IMU_STREAM and set it between the ay seen while moving normally and a
+// hit's peak. Misses hits: lower it. Fires without a hit: raise it.
+#define STEER_HIT_IR_CM      12.0f
+#define STEER_HIT_JOLT_G     0.30f
+#define STEER_HIT_PAIR_MS    300UL
+
+// How far from the new leg's heading Rotate starts counting hits. Earlier
+// in the turn the outer IR faces the back wall: runs 25-27 read 8-9 cm for
+// ~1 s at ~90 deg into the turn as the front corner touched it, and that
+// jolts the craft the same way as an outer-wall hit. At 45 deg left the
+// outer IR (55 deg off the nose) is ~10 deg past square to the outer wall.
+#define STEER_HIT_ROTATE_DEG 45.0f
+
+// How long into the new leg a hit still counts. Counted from Move's first
+// steer_update(), so after Stop it includes ~1.1-1.4 s of lift spin-up.
+#define STEER_HIT_WINDOW_MS  4000UL
+
+// After a hit: push off a wall only when it reads under this, at
+// STEER_KP_WALL deg per cm. Kept small so the push doesn't swing the nose.
+// Example: outer IR at 8 cm (the shortest valid reading) -> (12 - 8) x 1.5
+// = 6 deg away from the wall.
+#define STEER_HIT_PUSH_CM    12.0f
+
+// Sign of ay for a push toward the craft's LEFT (what a hit on the right
+// wall gives). +1 if the IMU's Y axis points left, which follows from X
+// forward and yaw + CCW, but hasn't been checked on the craft.
+// Bench check with IMU_STREAM: lift the craft's right side ~10 deg (left
+// side down). ay should go negative, the same sign as a push to the right.
+// Goes positive: flip this.
+#define STEER_AY_LEFT_SIGN   (+1.0f)
+
 // ---- Turning (steer_to_heading) ---------------------------------------------
 // Servo deg per deg of heading error.
 #define STEER_KP_TURN        1.5f
@@ -222,8 +282,10 @@ enum SteerMode {
     STEER_IR = 0,     // both walls close: IR balance + yaw damping
     STEER_HEADING,    // no wall close: hold last good yaw. Or off the
                       // leg's heading: steer back to it
-    STEER_WALL        // one wall close, or only the outer wall in range
+    STEER_WALL,       // one wall close, or only the outer wall in range
                       // after a turn: keep STEER_WALL_CM from it
+    STEER_NO_CENTER   // hit the outer wall right after a turn: leg's
+                      // heading only for the rest of the leg (STEER_OUTER_HIT)
 };
 
 // Call at the start of each leg. Centers the servo (plus trim) and uses
@@ -232,6 +294,16 @@ enum SteerMode {
 // -1 = right; 0 when unknown (first leg). A nonzero outer_side also starts
 // the stronger post-turn steering (STEER_POST_TURN_GAIN).
 void steer_init(float yaw_deg, int8_t outer_side);
+
+// STEER_OUTER_HIT: call when a turn's Rotate starts. Forgets the last
+// leg's hit and starts watching for this one. outer_side as for
+// steer_init(): the side the new leg's outer wall will be on.
+void steer_hit_arm(int8_t outer_side);
+
+// STEER_OUTER_HIT: call every tick of Rotate, Stop and Cross (Move does it
+// in steer_update()). counts = false while a hit can't count yet (early in
+// Rotate): the readings are dropped, not saved for later.
+void steer_hit_watch(float ir_left_cm, float ir_right_cm, bool counts, uint32_t now_ms);
 
 // Call at a fixed period (e.g. every 20 ms). ir_left_cm / ir_right_cm come
 // from ifr_read() (-1 on a failed read), yaw_deg is the integrated yaw from

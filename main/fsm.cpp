@@ -147,6 +147,9 @@ static void enter(FsmState next, uint32_t now_ms){
     case FSM_TURN:
         cross_checked = false;
         cross = false;
+        // Watch for this turn's outer-wall hit (STEER_OUTER_HIT): the new
+        // leg's outer wall is on the side away from the turn
+        steer_hit_arm(-turn_dir);
         // The turn at the bottom of the slope (after a downhill leg) has its own fans
         if (ending_leg_uphill()) {
             set_lift(FSM_TURN_LIFT_PERCENT);
@@ -200,6 +203,14 @@ void fsm_init(float yaw_deg, uint32_t now_ms){
 }
 
 FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms){
+    // Outer-wall hit while the turn ends (STEER_OUTER_HIT, steering.h): late
+    // in Rotate, then all of Stop and Cross. Move watches in steer_update()
+    if (state == FSM_TURN || state == FSM_STOP || state == FSM_CROSS) {
+        bool counts = state != FSM_TURN ||
+                      fabsf(turn_target - yaw_deg) <= STEER_HIT_ROTATE_DEG;
+        steer_hit_watch(ir_left_cm, ir_right_cm, counts, now_ms);
+    }
+
     switch (state) {
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);

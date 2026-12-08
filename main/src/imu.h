@@ -59,6 +59,12 @@ float imu_yaw_rate_dps();
 // constant. Lower = smoother but more lag. Servo still jitters: lower it
 #define IMU_RATE_ALPHA  0.3f
 
+// Largest and smallest sideways acceleration (ay, in g, at the center of
+// mass) since the last call, then starts over. Catches a short jolt, like a
+// wall hit, that falls between two 20 ms steering ticks. With no sample
+// since the last call: max -10, min +10 (no jolt either way).
+void imu_take_ay_peaks(float* p_max_g, float* p_min_g);
+
 /*
  * Floor slope and forward acceleration, for the lift limiter in fsm.cpp.
  *

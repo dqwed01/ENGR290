@@ -32,6 +32,13 @@ static SteerMode mode = STEER_IR;
 static int8_t outer_side = 0;     // +1 = left, -1 = right, 0 = unknown (first leg)
 static bool post_turn = false;    // stronger steering after a 180 (STEER_POST_TURN_GAIN)
 static uint32_t post_turn_start_ms = 0;  // 0 = starts at the next steer_update()
+// STEER_OUTER_HIT: armed by steer_hit_arm() at the start of each Rotate,
+// kept through Stop, Cross and the new leg (steer_init() doesn't reset it)
+static int8_t hit_outer = 0;         // side of the outer wall being watched, 0 = not armed
+static bool no_center = false;       // hit the outer wall: no centering this leg
+static uint32_t hit_window_start_ms = 0;  // Move's first steer_update(), 0 = not yet
+static uint32_t hit_ir_ms = 0;       // last outer IR reading under STEER_HIT_IR_CM, 0 = none
+static uint32_t hit_jolt_ms = 0;     // last jolt away from the outer wall, 0 = none
 
 // Sideways damping: how fast the IR error (or the followed wall's distance)
 // is changing, smoothed. Mostly the craft's sideways speed
@@ -137,6 +144,45 @@ static void anchor_leg(float err, float err_rate, float yaw_ccw, uint32_t now_ms
     #endif
 }
 
+void steer_hit_arm(int8_t outer){
+    hit_outer = outer;
+    no_center = false;
+    hit_window_start_ms = 0;
+    hit_ir_ms = 0;
+    hit_jolt_ms = 0;
+    float ay_max, ay_min;
+    imu_take_ay_peaks(&ay_max, &ay_min);  // drop the leg's and Brake's jolts
+}
+
+// STEER_OUTER_HIT (steering.h): sets no_center once the outer IR reads very
+// close and the craft jolts away from the outer wall within
+// STEER_HIT_PAIR_MS of each other
+void steer_hit_watch(float ir_left_cm, float ir_right_cm, bool counts, uint32_t now_ms){
+    #ifdef STEER_OUTER_HIT
+    float ay_max, ay_min;
+    imu_take_ay_peaks(&ay_max, &ay_min);  // every tick, so each look is fresh
+    if (!counts || hit_outer == 0 || no_center) return;
+    uint32_t stamp = now_ms ? now_ms : 1;
+
+    float outer_cm = (hit_outer > 0) ? ir_left_cm : ir_right_cm;
+    if (outer_cm >= STEER_IR_MIN_CM && outer_cm <= STEER_HIT_IR_CM) hit_ir_ms = stamp;
+
+    // The wall pushes the craft away from it: a left outer wall pushes it
+    // right. away_sign is +1 when that push reads as +ay
+    float away_sign = -hit_outer * STEER_AY_LEFT_SIGN;
+    float jolt = (away_sign > 0) ? ay_max : -ay_min;
+    if (jolt >= STEER_HIT_JOLT_G) hit_jolt_ms = stamp;
+
+    if (hit_ir_ms != 0 && hit_jolt_ms != 0) {
+        uint32_t gap = (hit_ir_ms > hit_jolt_ms) ? hit_ir_ms - hit_jolt_ms
+                                                 : hit_jolt_ms - hit_ir_ms;
+        if (gap <= STEER_HIT_PAIR_MS) no_center = true;
+    }
+    #else
+    (void)ir_left_cm; (void)ir_right_cm; (void)counts; (void)now_ms;
+    #endif
+}
+
 // CCW-positive yaw rate (deg/s) from the gyro, smoothed (see imu.h)
 static float yaw_rate_ccw(){
     return STEER_YAW_SIGN * imu_yaw_rate_dps();
@@ -158,6 +204,7 @@ void steer_init(float yaw_deg, int8_t outer){
     outer_side = outer;
     post_turn = (outer != 0);  // a turn just ended
     post_turn_start_ms = 0;
+    hit_window_start_ms = 0;  // a hit before the leg (no_center) is kept
     // Not IR balance yet: it has to start below the lower hysteresis limit
     // (after a 180 the inner IR can read ~50 cm past the divider tip)
     mode = STEER_HEADING;
@@ -171,7 +218,25 @@ float steer_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t 
     // Rotating left (CCW) needs a right correction.
     float turn_right = STEER_KD_YAW_RATE * yaw_rate_ccw();
 
-    if (fabsf(yaw_ccw - leg_yaw) > STEER_IR_MAX_OFF_DEG) {
+    // Outer-wall hit early in the leg (STEER_OUTER_HIT)
+    if (hit_window_start_ms == 0) hit_window_start_ms = now_ms ? now_ms : 1;
+    steer_hit_watch(ir_left_cm, ir_right_cm,
+                    (uint32_t)(now_ms - hit_window_start_ms) <= STEER_HIT_WINDOW_MS, now_ms);
+
+    if (no_center) {
+        // Hit the outer wall right after the turn: centering from there
+        // swings the nose toward the divider side, and the yaw carries into
+        // the next turn. Hold the leg's heading for the rest of the leg
+        mode = STEER_NO_CENTER;
+        lat_src = LAT_NONE;
+        held_yaw = leg_yaw;
+        turn_right += STEER_KP_HEADING * (yaw_ccw - leg_yaw);
+        // Small push off a wall only when nearly touching: left wall -> right
+        if (ir_left_cm >= STEER_IR_MIN_CM && ir_left_cm < STEER_HIT_PUSH_CM)
+            turn_right += STEER_KP_WALL * (STEER_HIT_PUSH_CM - ir_left_cm);
+        if (ir_right_cm >= STEER_IR_MIN_CM && ir_right_cm < STEER_HIT_PUSH_CM)
+            turn_right -= STEER_KP_WALL * (STEER_HIT_PUSH_CM - ir_right_cm);
+    } else if (fabsf(yaw_ccw - leg_yaw) > STEER_IR_MAX_OFF_DEG) {
         // Too crooked for IR balance to mean anything: steer back to the leg
         mode = STEER_HEADING;
         lat_src = LAT_NONE;

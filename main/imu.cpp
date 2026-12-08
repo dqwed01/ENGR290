@@ -407,6 +407,8 @@ static uint32_t last_imu_ms = 0;
 static float last_w = 0;          // previous yaw rate (rad/s), for alpha
 static bool have_last_w = false;
 static float yaw_rate_filt_dps = 0;  // imu_yaw_rate_dps(), smoothed every sample
+static float ay_peak_max = -10;      // imu_take_ay_peaks(): since the last call
+static float ay_peak_min = 10;
 
 // Floor slope tracking for the lift limiter (see imu_level_anchor() in imu.h).
 // up_* is what the accelerometer reads when the craft sits still: gravity's
@@ -478,6 +480,8 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
             yaw_rate_filt_dps += IMU_RATE_ALPHA * (s.gz_dps - yaw_rate_filt_dps);
             s.ax_g += IMU_OFFSET_X_M * w * w * inv_g;
             s.ay_g -= IMU_OFFSET_X_M * alpha * inv_g;
+            if (s.ay_g > ay_peak_max) ay_peak_max = s.ay_g;
+            if (s.ay_g < ay_peak_min) ay_peak_min = s.ay_g;
 
             // Smoothed accel, only used by imu_level_anchor() while still
             if (!have_acc_filt) {
@@ -521,6 +525,13 @@ bool imu_read(float* p_yaw_deg, float* p_roll_deg, float* p_pitch_deg, float* p_
 
 float imu_yaw_rate_dps(){
     return yaw_rate_filt_dps;
+}
+
+void imu_take_ay_peaks(float* p_max_g, float* p_min_g){
+    *p_max_g = ay_peak_max;
+    *p_min_g = ay_peak_min;
+    ay_peak_max = -10;
+    ay_peak_min = 10;
 }
 
 void imu_level_anchor(){
