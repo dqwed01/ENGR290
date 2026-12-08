@@ -65,6 +65,11 @@ float imu_yaw_rate_dps();
 // since the last call: max -10, min +10 (no jolt either way).
 void imu_take_ay_peaks(float* p_max_g, float* p_min_g);
 
+// Smallest forward acceleration (ax, in g, center of mass) since the last
+// call, then starts over: the hardest backward jolt, like a sudden stop.
+// +10 with no sample since the last call.
+float imu_take_ax_min_g();
+
 /*
  * Floor slope and forward acceleration, for the lift limiter in fsm.cpp.
  *

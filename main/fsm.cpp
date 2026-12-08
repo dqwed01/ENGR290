@@ -25,6 +25,7 @@ static float cross_heading = 0;     // Cross: FSM_CROSS_ANGLE_DEG short of the 1
 static bool cross_back = false;     // Cross: far enough over, turning back to the leg
 static bool advanced = false;       // this turn has already been through Advance
 static bool with_slope = FSM_FIRST_LEG_WITH_SLOPE;  // turn_target's leg goes downhill
+static uint32_t bar_boost_ms = 0;   // FSM_BAR_BOOST: when the lift went to max, 0 = not boosting
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -51,6 +52,26 @@ static uint8_t leg_thrust(){
 // went uphill
 static bool ending_leg_uphill(){
     return with_slope;
+}
+
+// FSM_BAR_BOOST (fsm.h): in Move, a backward jolt maxes the lift for a while
+static void bar_boost(uint32_t now_ms){
+    #ifdef FSM_BAR_BOOST
+    float ax_min = imu_take_ax_min_g();  // every tick, so each look is fresh
+    if (bar_boost_ms != 0) {
+        if ((uint32_t)(now_ms - bar_boost_ms) >= FSM_BAR_LIFT_MS) {
+            bar_boost_ms = 0;
+            set_lift(leg_lift());
+        }
+        return;
+    }
+    if (ax_min <= -FSM_BAR_JOLT_G) {
+        bar_boost_ms = now_ms ? now_ms : 1;
+        set_lift(FSM_BAR_LIFT_PERCENT);
+    }
+    #else
+    (void)now_ms;
+    #endif
 }
 
 static bool ir_valid(float cm){
@@ -124,6 +145,7 @@ static void enter(FsmState next, uint32_t now_ms){
     state = next;
     state_start_ms = now_ms;
     cond_since_ms = 0;
+    bar_boost_ms = 0;  // a boost only lasts while in Move
 
     switch (next) {
     case FSM_MOVE:
@@ -135,6 +157,7 @@ static void enter(FsmState next, uint32_t now_ms){
         walls_since_ms = 0;
         set_lift(leg_lift());  // this leg's lift: with or against the slope
         set_thrust(leg_thrust());
+        imu_take_ax_min_g();   // drop the turn's and the landing's jolts
         break;
     case FSM_BRAKE:
         // Land at the opening so friction kills the leg's forward speed: in
@@ -214,6 +237,7 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     switch (state) {
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
+        bar_boost(now_ms);  // a sudden stop: bar on the floor
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
         // Only look for an opening once this leg's corridor has been in view

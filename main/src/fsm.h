@@ -13,6 +13,8 @@
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
  *         (the turn condition below); the open side is the turn direction.
+ *         A sudden stop (a bar on the floor) maxes the lift for 2 s
+ *         (FSM_BAR_BOOST).
  * Brake:  both fans off, servo already at full turn, so the craft lands and
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
@@ -102,6 +104,22 @@
 // Lift: lower than the uphill turn's 75, set by hand on the craft.
 #define FSM_TURN_AFTER_DOWNHILL_LIFT_PERCENT    68
 #define FSM_TURN_AFTER_DOWNHILL_THRUST_PERCENT  70
+
+// ---- Floor bar (Move) ---------------------------------------------------------
+// A bar on the floor stops the craft dead on a straight. When the forward
+// accelerometer jolts backward by FSM_BAR_JOLT_G or more in Move, the lift
+// goes to FSM_BAR_LIFT_PERCENT for FSM_BAR_LIFT_MS so the skirt rides up
+// over the bar, then back to the leg's lift. Steering and thrust carry on.
+// Leaving Move (a turn) ends it. Comment out to turn it off.
+#define FSM_BAR_BOOST
+
+// A guess: no log has ax yet. Record a run with IMU_STREAM and set it
+// between the ax seen while moving normally and a bar hit's dip.
+// Misses the bar: lower it. Boosts without a bar (e.g. brushing a wall):
+// raise it.
+#define FSM_BAR_JOLT_G        0.40f
+#define FSM_BAR_LIFT_PERCENT  100
+#define FSM_BAR_LIFT_MS       2000UL
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
