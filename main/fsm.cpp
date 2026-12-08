@@ -16,6 +16,8 @@ static uint32_t cond_since_ms = 0;  // when the exit condition became true, 0 = 
 static float turn_target = 0;       // in Move: this leg's heading; from the turn on: the next leg's
 static int8_t turn_dir = 0;         // +1 = left (CCW), -1 = right
 static float ir_sum_avg = 0;        // running average of left + right in Move, 0 = none yet
+static float ir_left_avg = 0;       // ...and of each side alone, to see which one opened
+static float ir_right_avg = 0;
 static uint32_t walls_since_ms = 0; // when both IRs first saw a wall this leg, 0 = not yet
 static bool cross_checked = false;  // Rotate has looked at the outer IR this turn
 static bool cross = false;          // the turn ended short: Cross after Stop
@@ -71,8 +73,12 @@ static void track_ir_sum(float left_cm, float right_cm){
     float sum = left_cm + right_cm;
     if (ir_sum_avg <= 0) {
         ir_sum_avg = sum;
+        ir_left_avg = left_cm;
+        ir_right_avg = right_cm;
     } else if (fabsf(sum - ir_sum_avg) < FSM_OPEN_SUM_CM) {
         ir_sum_avg += FSM_SUM_ALPHA * (sum - ir_sum_avg);
+        ir_left_avg += FSM_SUM_ALPHA * (left_cm - ir_left_avg);
+        ir_right_avg += FSM_SUM_ALPHA * (right_cm - ir_right_avg);
     }
 }
 
@@ -82,9 +88,12 @@ static int8_t opening_side(float left_cm, float right_cm){
     bool left_ok = ir_valid(left_cm), right_ok = ir_valid(right_cm);
     if (left_ok && right_cm > STEER_IR_MAX_CM) return -1;
     if (right_ok && left_cm > STEER_IR_MAX_CM) return +1;
+    // The side that jumped, not the longer one: pressed against the left
+    // wall, the left IR read ~10 and the right ~45, so at a left opening the
+    // left jumped to ~30, still under the right, and the craft turned right
     if (left_ok && right_ok && ir_sum_avg > 0 &&
         left_cm + right_cm > ir_sum_avg + FSM_OPEN_SUM_CM)
-        return right_cm > left_cm ? -1 : +1;
+        return (right_cm - ir_right_avg) > (left_cm - ir_left_avg) ? -1 : +1;
     return 0;
 }
 

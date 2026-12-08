@@ -108,7 +108,10 @@
 //     opening the open side jumps. Needed because the open side only reaches
 //     ~76 cm at the divider tip (it sees the top wall), under STEER_IR_MAX_CM.
 //  b) one side past STEER_IR_MAX_CM while the other still reads a wall.
-// The longer side is the turn direction.
+// The turn direction: for b) the side past STEER_IR_MAX_CM, for a) the side
+// that rose more above its own running average. Not simply the longer side:
+// off center (e.g. against the left wall: L ~10, R ~45) the side that opened
+// can still read shorter than the other one.
 
 // How far above the running average the sum must jump. Seen on the course:
 // ~42 cm in the corridor, 84-121 cm at the opening (run11-13).

@@ -59,7 +59,7 @@ state Turn #FFF3E0 {
   T_Cross -down-> [*] : turned back
 }
 
-Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 15 cm over its running average,\nor one side > 85 cm (yaw within 30° of the leg),\nheld 40 ms; longer side = turn direction
+Move -right-> Turn : **turn cond** (1.5 s after both walls are close)\nleft + right ≥ 15 cm over its running average,\nor one side > 85 cm (yaw within 30° of the leg),\nheld 40 ms; side that jumped = turn direction
 Turn -left-> Move : hold the new\nheading
 
 @enduml
