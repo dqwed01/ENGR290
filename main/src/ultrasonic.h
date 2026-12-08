@@ -6,7 +6,7 @@
 #define US_MAX_CM       60
 // The bar: a reading at or under this is the bar (FSM_UNDER_BAR in fsm.h).
 // Set it between the bar and the open ceiling, with margin both ways.
-#define US_BAR_HEIGHT   35
+#define US_BAR_HEIGHT   50
 #define US_TIMEOUT_US   (US_MAX_CM * 58U)   // echo pulse is ~58 µs per cm (U: int is 16-bit on AVR)
 
 // us_read() return values that aren't distances
