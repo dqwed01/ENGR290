@@ -6,8 +6,8 @@
  *
  * Build options are in src/global.h.
  *
- * COURSE_TEST: IMU calibration (~5.5 s, keep the craft still), then
- *   START_DELAY_MS with the fans off, then lift on and the FSM (fsm.h) runs:
+ * COURSE_TEST: IMU calibration (~4.5 s, keep the craft still), then
+ *   the fans start right away and the FSM (fsm.h) runs:
  *   straight legs steered by the IR sensors and IMU yaw, and U-turns.
  *   Everything stops after RUN_TIME_MS.
  * Otherwise, sensor mode: fans off, the IMU is read every loop and the IR
@@ -46,7 +46,6 @@
 #ifdef COURSE_TEST
 #define SERVO_UPDATE_MS       20UL     // steering period
 #define US_READ_MS            60UL     // ultrasonic, for the bar: the sensor's ~60 ms cycle
-#define START_DELAY_MS        1000UL   // after calibration, before the fans spin up
 #define RUN_TIME_MS           60000UL  // fans off and servo centered after this
 #define TRIM_TEST_THRUST_PERCENT FSM_MOVE_THRUST_PERCENT  // TRIM_TEST: same as the
                                       // straights, since the offset needed scales with thrust
@@ -85,20 +84,19 @@ int main(){
         #ifdef COURSE_TEST
         switch (phase) {
         case WAITING:
-            if ((uint32_t)(now - phase_start_ms) >= START_DELAY_MS) {
-                #ifdef TRIM_TEST
-                // No FSM: fixed fans, servo at trim (see global.h)
-                pwm_set_duty(&OCR0A, 255, FSM_REGULAR_LIFT_PERCENT);
-                pwm_set_duty(&OCR0B, 255, TRIM_TEST_THRUST_PERCENT);
-                servo_set_angle(STEER_TRIM_DEG);
-                #else
-                fsm_init(sample.yaw_deg, now);  // thrust on, holds the starting heading
-                #endif
-                logger_start(now);  // EEPROM_LOG: an armed log records from here
-                phase = RUNNING;
-                phase_start_ms = now;
-                last_servo_ms = now;
-            }
+            // First pass after calibration: start the run
+            #ifdef TRIM_TEST
+            // No FSM: fixed fans, servo at trim (see global.h)
+            pwm_set_duty(&OCR0A, 255, FSM_REGULAR_LIFT_PERCENT);
+            pwm_set_duty(&OCR0B, 255, TRIM_TEST_THRUST_PERCENT);
+            servo_set_angle(STEER_TRIM_DEG);
+            #else
+            fsm_init(sample.yaw_deg, now);  // thrust on, holds the starting heading
+            #endif
+            logger_start(now);  // EEPROM_LOG: an armed log records from here
+            phase = RUNNING;
+            phase_start_ms = now;
+            last_servo_ms = now;
             break;
 
         case RUNNING:
