@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 520" width="660" height="520" font-family="-apple-system, Helvetica, Arial, sans-serif" role="img" aria-label="Top view of a right U-turn around the divider tip, with the state machine stages numbered along the path">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 540" width="660" height="540" font-family="-apple-system, Helvetica, Arial, sans-serif" role="img" aria-label="Top view of a right U-turn around the divider tip, with the state machine stages numbered along the path">
 <style>
 .bg{fill:#ffffff}.wall{fill:#37474f}.ink{fill:#191919}.sub{fill:#666666}
 .t{font-size:13px}.ts{font-size:12px}.tt{font-size:15px;font-weight:600}
@@ -13,31 +13,35 @@
 .craft{fill:#1e3a52;stroke:#b0bec5}.beam{stroke:#e76624}.path{stroke:#338ced}
 .alt,.dim{stroke:#9c9c9c}.acc{fill:#338ced}.beamk{fill:#e76624}}
 </style>
-<rect class="bg" width="660" height="520" rx="8"/>
+<rect class="bg" width="660" height="540" rx="8"/>
 <text class="ink tt" x="24" y="32">The U-turn (right turn, top view)</text>
-<text class="sub ts" x="24" y="50">Walls to scale; craft and path schematic.</text>
+<text class="sub ts" x="24" y="50">Walls to scale; craft and path schematic. Dashed stages happen only sometimes.</text>
 <rect class="wall" x="34" y="64" width="380" height="6"/>
-<rect class="wall" x="34" y="64" width="6" height="426"/>
-<rect class="wall" x="408" y="64" width="6" height="426"/>
-<rect class="wall" x="220" y="250" width="8" height="240" rx="2"/>
+<rect class="wall" x="34" y="64" width="6" height="446"/>
+<rect class="wall" x="408" y="64" width="6" height="446"/>
+<rect class="wall" x="220" y="250" width="8" height="260" rx="2"/>
 <line class="dim" x1="394" y1="70" x2="394" y2="250"/>
 <text class="sub ts" x="388" y="164.0" text-anchor="end">60 cm</text>
-<line class="dim" x1="40" y1="482" x2="220" y2="482"/>
-<text class="sub ts" x="130.0" y="476" text-anchor="middle">60 cm</text>
-<line class="path" x1="130.0" y1="450" x2="130.0" y2="310"/><path class="acc" d="M130.0,310 L134.3,319.0 L125.7,319.0 Z"/>
-<path class="path" d="M130.0,310 L130.0,270 A94.0,84.60000000000001 0 0 1 318.0,270"/>
-<line class="path" x1="318.0" y1="270" x2="318.0" y2="450"/><path class="acc" d="M318.0,450 L313.7,441.0 L322.3,441.0 Z"/>
-<path class="alt" d="M242,264 L378.0,342.5"/>
-<g transform="translate(130.0,410) rotate(0)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
-<g transform="translate(130.0,280) rotate(0)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
-<g transform="translate(224.0,185.39999999999998) rotate(90)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
-<g transform="translate(318.0,310) rotate(180)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
-<circle class="acc" cx="90.0" cy="410" r="11"/><text x="90.0" y="414.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">0</text>
-<circle class="acc" cx="90.0" cy="280" r="11"/><text x="90.0" y="284.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1</text>
-<circle class="acc" cx="224.0" cy="139.39999999999998" r="11"/><text x="224.0" y="143.89999999999998" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
-<circle class="acc" cx="358.0" cy="310" r="11"/><text x="358.0" y="314.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
-<circle class="acc" cx="392" cy="348.5219399538106" r="11"/><text x="392" y="353.0219399538106" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
-<circle class="acc" cx="340.0" cy="420" r="11"/><text x="340.0" y="424.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
+<line class="dim" x1="40" y1="502" x2="220" y2="502"/>
+<text class="sub ts" x="130.0" y="496" text-anchor="middle">60 cm</text>
+<line class="path" x1="130.0" y1="470" x2="130.0" y2="370"/><path class="acc" d="M130.0,370 L134.3,379.0 L125.7,379.0 Z"/>
+<line class="alt" x1="130.0" y1="310" x2="130.0" y2="224"/><path class="sub" d="M130.0,224 L134.3,233.0 L125.7,233.0 Z"/>
+<path class="path" d="M130.0,220 A94.0,84.60000000000001 0 0 1 318.0,220"/>
+<line class="path" x1="318.0" y1="220" x2="318.0" y2="470"/><path class="acc" d="M318.0,470 L313.7,461.0 L322.3,461.0 Z"/>
+<line class="dim" x1="285.8" y1="165.4" x2="296.5" y2="153.5"/>
+<text class="sub ts" x="299.8" y="153.8">135°</text>
+<path class="alt" d="M242,230 L378.0,308.5"/>
+<g transform="translate(130.0,440) rotate(0)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
+<g transform="translate(130.0,340) rotate(0)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
+<g transform="translate(224.0,135.39999999999998) rotate(90)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
+<g transform="translate(318.0,276) rotate(180)"><rect class="craft" x="-22.0" y="-30.0" width="44" height="60" rx="10"/><path class="wall" d="M-7,-18.0 L0,-27.0 L7,-18.0 Z"/></g>
+<circle class="acc" cx="90.0" cy="440" r="11"/><text x="90.0" y="444.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">0</text>
+<circle class="acc" cx="90.0" cy="340" r="11"/><text x="90.0" y="344.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">1</text>
+<circle class="acc" cx="106.0" cy="265.0" r="11"/><text x="106.0" y="269.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
+<circle class="acc" cx="224.0" cy="89.39999999999998" r="11"/><text x="224.0" y="93.89999999999998" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
+<circle class="acc" cx="358.0" cy="276" r="11"/><text x="358.0" y="280.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
+<circle class="acc" cx="392" cy="314.5219399538106" r="11"/><text x="392" y="319.0219399538106" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
+<circle class="acc" cx="340.0" cy="450" r="11"/><text x="340.0" y="454.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">6</text>
 <circle class="acc" cx="448" cy="71" r="11"/><text x="448" y="75.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">0</text>
 <text class="ink t" x="466" y="76" font-weight="600">Move</text>
 <text class="sub ts" x="466" y="92">IR balance up the leg</text>
@@ -46,20 +50,24 @@
 <text class="sub ts" x="466" y="136">opening seen: fans off,</text>
 <text class="sub ts" x="466" y="150">servo to full turn, land</text>
 <circle class="acc" cx="448" cy="173" r="11"/><text x="448" y="177.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">2</text>
-<text class="ink t" x="466" y="178" font-weight="600">Rotate</text>
-<text class="sub ts" x="466" y="194">one 180, P + damping; the</text>
-<text class="sub ts" x="466" y="208">front fan also slides the</text>
-<text class="sub ts" x="466" y="222">craft over toward the tip</text>
+<text class="ink t" x="466" y="178" font-weight="600">Advance (dashed)</text>
+<text class="sub ts" x="466" y="194">uphill legs only: if short</text>
+<text class="sub ts" x="466" y="208">of the top wall, creep up</text>
+<text class="sub ts" x="466" y="222">to it, then brake again</text>
 <circle class="acc" cx="448" cy="245" r="11"/><text x="448" y="249.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">3</text>
-<text class="ink t" x="466" y="250" font-weight="600">Stop</text>
-<text class="sub ts" x="466" y="266">fans off, land, so the</text>
-<text class="sub ts" x="466" y="280">next leg starts from rest</text>
+<text class="ink t" x="466" y="250" font-weight="600">Rotate</text>
+<text class="sub ts" x="466" y="266">one 180, P + damping;</text>
+<text class="sub ts" x="466" y="280">outer IR checked at 135°</text>
 <circle class="acc" cx="448" cy="303" r="11"/><text x="448" y="307.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">4</text>
-<text class="ink t" x="466" y="308" font-weight="600">Cross (dashed)</text>
-<text class="sub ts" x="466" y="324">only if the turn ended</text>
-<text class="sub ts" x="466" y="338">short: 60° toward the</text>
-<text class="sub ts" x="466" y="352">outer wall, then back</text>
-<circle class="acc" cx="448" cy="375" r="11"/><text x="448" y="379.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
-<text class="ink t" x="466" y="380" font-weight="600">Move</text>
-<text class="sub ts" x="466" y="396">down the next leg</text>
+<text class="ink t" x="466" y="308" font-weight="600">Stop</text>
+<text class="sub ts" x="466" y="324">fans off, land, so the</text>
+<text class="sub ts" x="466" y="338">next leg starts from rest</text>
+<circle class="acc" cx="448" cy="361" r="11"/><text x="448" y="365.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">5</text>
+<text class="ink t" x="466" y="366" font-weight="600">Cross (dashed)</text>
+<text class="sub ts" x="466" y="382">only if the turn ended</text>
+<text class="sub ts" x="466" y="396">short: 60° toward the</text>
+<text class="sub ts" x="466" y="410">outer wall, then back</text>
+<circle class="acc" cx="448" cy="433" r="11"/><text x="448" y="437.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">6</text>
+<text class="ink t" x="466" y="438" font-weight="600">Move</text>
+<text class="sub ts" x="466" y="454">down the next leg</text>
 </svg>

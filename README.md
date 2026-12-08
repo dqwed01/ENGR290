@@ -107,15 +107,16 @@ Three gates keep the check from firing falsely:
 ![The U-turn](docs/img/u-turn.svg)
 
 1. **Brake.** Both fans off for 0.5 s, with the servo already at full turn. The craft lands (about 0.75 s from fans off to skirt down) and friction removes the leg's forward speed. Without Brake, that speed carried the craft into the top wall about 1 s into the turn.
-2. **Advance** (end of an uphill leg only). If the craft braked short of the top wall (outer IR over 20 cm), it creeps forward with the servo centered until the outer IR reads under 20 cm, then brakes again. At most once per turn.
+2. **Advance** (end of an uphill leg only). If the craft braked short of the top wall (outer IR over 20 cm), it creeps forward with the servo centered until the outer IR reads under 20 cm (or 3 s pass), then brakes again. At most once per turn.
 3. **Rotate.** One continuous 180 to the leg's heading ± 180°, with P on the heading error plus yaw-rate damping (`steer_to_heading()`). Two separate 90° turns were tried first, but the spin stalled at 90°.
-4. **Check at 135°.** At this point the outer IR, 55° off the nose, points almost square at the new leg's outer wall, so it reads the craft's real distance from it. The turn ends here either way:
+
+   **Check at 135°.** At this point the outer IR, 55° off the nose, points almost square at the new leg's outer wall, so it reads the craft's real distance from it. The turn ends here either way:
    - outer IR over 48 cm: the craft is short of the new corridor (over the divider tip). It stops, then crosses.
    - otherwise: it's already near the outer wall, and the front fan would push it further in. It stops now; the leftover spin and Move's heading hold finish the 180.
 
    If that one reading fails, Rotate falls back to cutting the fans 10° before 180° (the craft keeps spinning after the fans cut), stopping once within 15° and turning slower than 40°/s, or a 5 s timeout.
-5. **Stop.** Both fans off for 0.4 s and the servo centered, so the next leg starts from rest instead of with the turn's momentum.
-6. **Cross** (only after a short turn). Drive 60° off the new leg toward the outer wall until the outer IR reads 45 cm or less, then turn back to the leg's heading with the full turn deflection and hand over to Move.
+4. **Stop.** Both fans off for 0.4 s and the servo centered, so the next leg starts from rest instead of with the turn's momentum.
+5. **Cross** (only after a short turn). Drive 60° off the new leg toward the outer wall until the outer IR reads 45 cm or less, then turn back to the leg's heading with the full turn deflection and hand over to Move.
 
 ## Slope
 
