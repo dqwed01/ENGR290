@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 400" width="560" height="400" font-family="-apple-system, Helvetica, Arial, sans-serif" role="img" aria-label="IR balance: two IR sensors 55 degrees either side of the nose measure L and R to the walls">
+<style>
+.bg{fill:#ffffff}.wall{fill:#37474f}.ink{fill:#191919}.sub{fill:#666666}
+.t{font-size:13px}.ts{font-size:12px}.tt{font-size:15px;font-weight:600}
+.craft{fill:#e3f2fd;stroke:#37474f;stroke-width:1.5}
+.beam{stroke:#f47230;stroke-width:2;stroke-dasharray:6 4;fill:none}
+.path{stroke:#257de0;stroke-width:2.5;fill:none;stroke-linecap:round}
+.alt{stroke:#666666;stroke-width:2;stroke-dasharray:6 5;fill:none}
+.dim{stroke:#666666;stroke-width:1;fill:none}
+.acc{fill:#257de0}.beamk{fill:#f47230}
+@media (prefers-color-scheme: dark){
+.bg{fill:#191919}.wall{fill:#b0bec5}.ink{fill:#efefef}.sub{fill:#9c9c9c}
+.craft{fill:#1e3a52;stroke:#b0bec5}.beam{stroke:#e76624}.path{stroke:#338ced}
+.alt,.dim{stroke:#9c9c9c}.acc{fill:#338ced}.beamk{fill:#e76624}}
+</style>
+<rect class="bg" width="560" height="400" rx="8"/>
+<text class="ink tt" x="24" y="30">Going straight: IR balance (schematic)</text>
+<rect class="wall" x="94" y="50" width="6" height="330"/>
+<rect class="wall" x="340" y="50" width="6" height="330"/>
+<line class="beam" x1="156.0" y1="206.0" x2="100" y2="166.8"/>
+<circle class="beamk" cx="100" cy="166.8" r="4"/>
+<text class="ink t" x="136.0" y="206.4" font-weight="600">L</text>
+<line class="beam" x1="236.0" y1="206.0" x2="340" y2="133.2"/>
+<circle class="beamk" cx="340" cy="133.2" r="4"/>
+<text class="ink t" x="272.0" y="189.6" font-weight="600">R</text>
+<g transform="translate(196.0,270) rotate(0)"><rect class="craft" x="-40.0" y="-68.0" width="80" height="136" rx="10"/><path class="wall" d="M-7,-56.0 L0,-65.0 L7,-56.0 Z"/></g>
+<line class="dim" x1="196.0" y1="206.0" x2="196.0" y2="136.0"/>
+<text class="sub ts" x="202.0" y="150.0">55°</text>
+<line class="dim" x1="100" y1="366" x2="340" y2="366"/>
+<text class="sub ts" x="220.0" y="360" text-anchor="middle">60 cm corridor</text>
+<text class="ink t" x="370" y="140" font-weight="600">err = (R − L) / (R + L)</text>
+<text class="sub ts" x="370" y="176">Closer to the left wall, or the</text>
+<text class="sub ts" x="370" y="194">nose turned left: R grows, L</text>
+<text class="sub ts" x="370" y="212">shrinks, err > 0, steer right.</text>
+<text class="sub ts" x="370" y="248">One term corrects both position</text>
+<text class="sub ts" x="370" y="266">and heading. Yaw-rate and</text>
+<text class="sub ts" x="370" y="284">sideways-rate damping stop the</text>
+<text class="sub ts" x="370" y="302">craft overshooting the center.</text>
+</svg>

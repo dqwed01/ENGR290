@@ -1,83 +1,9 @@
-# Prerequisites
+# Editor and OS
 .vscode/
-*.d
+.DS_Store
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-*.so.*
-
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-out/
-*.exe
-*.out
-*.app
-
-# Build directories
+# Build output
 build/
-_build/
-Build/
-build-*/
-
-# CMake generated files
-cmake/
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-Makefile
-install_manifest.txt
-compile_commands.json
-
-# Temporary files
-*.tmp
-*.log
-*.bak
-*.swp
-
-# vcpkg
-vcpkg_installed/
-
-# debug information files
-*.dwo
-
-# test output & cache
-Testing/
-.cache/
-
-.generated_files/
-dist/
-nbproject/
-Makefile*
-Package-*
-private/
-!cmake/**/user.cmake
-cmake/**/.generated/*
-cmake/**/CMake*
+*.elf
+*.hex
+*.o

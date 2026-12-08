@@ -1,14 +1,14 @@
-name: Compile Sketches
+name: Build
 
 on:
   push:
     paths:
-      - "main/**"
-      - ".github/workflows/compile-sketches.yml"
+      - "hovercraft/**"
+      - ".github/workflows/build.yml"
   pull_request:
     paths:
-      - "main/**"
-      - ".github/workflows/compile-sketches.yml"
+      - "hovercraft/**"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 jobs:
@@ -23,9 +23,9 @@ jobs:
       - name: Compile sketch
         uses: arduino/compile-sketches@v1
         with:
-          fqbn: arduino:avr:nano:cpu=atmega328old
+          fqbn: arduino:avr:nano:cpu=atmega328  # new-bootloader Nano
           platforms: |
             - name: arduino:avr
           sketch-paths: |
-            - main
+            - hovercraft
           enable-warnings-report: true
