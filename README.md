@@ -2,32 +2,49 @@
 
 [![Build](https://github.com/dqwed01/ENGR290/actions/workflows/build.yml/badge.svg)](https://github.com/dqwed01/ENGR290/actions/workflows/build.yml)
 
-Firmware for a hovercraft that runs a walled course on its own: straight corridors joined by 180° turns around divider walls, a sloped floor, and an overhead bar it has to stop under. It runs on an Arduino Nano (ATmega328P, 16 MHz) and is written in bare-metal AVR C++: every peripheral (timers, PWM, ADC, TWI) is set up through its registers, without the Arduino libraries.
+Autonomous hovercraft developed for ENGR 290. The course consists of sloped corridors connected by 180° turns around divider walls, with an overhead bar that the hovercraft must stop under. The firmware runs on an Arduino Nano (ATmega328P, 16 MHz) and is written in bare-metal AVR C++. Timers, PWM, ADC and TWI are configured directly through registers rather than through the Arduino libraries.
 
-**Result:** first place at the final competition. It was the only hovercraft to exit the course, in about 60 s, including the stop under the bar.
+Our hovercraft placed first in the final competition and was the only one to exit the course. The run took approximately 60 seconds, including the required stop under the overhead bar.
 
 <p align="center">
   <img src="docs/img/competition_room.jpeg" width="420" alt="The competition course seen from the floor above, with teams gathered around it">
-  <br><em>The course at the final competition.</em>
+  <br><em>The course room at the final competition.</em>
 </p>
 
 Design reports: [preliminary design review](docs/reports/PDR%20Report.pdf) · [final design report](docs/reports/Final%20Report.pdf)
 
 ## Contents
 
-- [Hardware](#hardware)
-- [Software](#software)
-- [State machine](#state-machine)
-- [Going straight](#going-straight)
-- [Finding the opening](#finding-the-opening)
-- [The U-turn](#the-u-turn)
-- [Slope](#slope)
-- [Bars](#bars)
-- [Sensors](#sensors)
-- [Building](#building)
-- [Repository](#repository)
+- [ENGR 290 Autonomous Hovercraft](#engr-290-autonomous-hovercraft)
+  - [Contents](#contents)
+  - [Competition run](#competition-run)
+  - [Hardware](#hardware)
+  - [Software](#software)
+  - [State machine](#state-machine)
+  - [Straight-line control](#straight-line-control)
+  - [Opening detection](#opening-detection)
+  - [U-turn](#u-turn)
+  - [Slope](#slope)
+  - [Bars](#bars)
+  - [Sensors](#sensors)
+  - [Building](#building)
+  - [Repository](#repository)
+  - [Team](#team)
+  - [License](#license)
+
+## Competition run
+
+Our run at the final competition.
+
+<!-- Paste the video link here: edit this file on github.com, drag the mp4 into the editor,
+     and keep the https://github.com/user-attachments/assets/... line it inserts on its own line. -->
 
 ## Hardware
+
+<p align="center">
+  <img src="docs/img/hovercraft_top_view.png" width="480" alt="The hovercraft on a bench: lift fan in the middle, thrust fan on the steering servo at the front (right), ultrasonic sensor facing up">
+  <br><em>The hovercraft: lift fan in the middle, thrust fan on the steering servo at the front (right).</em>
+</p>
 
 | Part | Pins | Driven by |
 | --- | --- | --- |
@@ -38,7 +55,7 @@ Design reports: [preliminary design review](docs/reports/PDR%20Report.pdf) · [f
 | 2 × Sharp GP2Y0A21 IR, 55° left and right of the nose | ADC0, ADC1 | ADC, external AREF |
 | Ultrasonic sensor, facing up | Trig PB4, Echo PB0 | Echo pulse timed on Timer2 |
 
-The thrust fan swings with the servo, so it both pushes and steers. Because it sits at the front, steering also slides the craft sideways, which matters in the turn.
+The thrust fan is mounted on a steering servo at the front of the craft. Deflecting the fan produces both a turning moment and lateral thrust, which affects how the craft moves through turns.
 
 ## Software
 
@@ -55,79 +72,79 @@ flowchart LR
     drv_out --> servo[Servo]
 ```
 
-The main loop in [`hovercraft.ino`](hovercraft/hovercraft.ino) runs on three schedules:
+The main loop in [`hovercraft.ino`](hovercraft/hovercraft.ino) handles sensor polling and control at three intervals:
 
-- **Every pass:** read the IMU if it has a new sample (100 Hz) and integrate the gyro into the yaw.
+- **Every pass:** check for a new IMU sample (100 Hz) and integrate the gyro reading to update yaw.
 - **Every 20 ms:** read both IR sensors and run one step of the state machine, which sets both fans and the servo.
 - **Every 60 ms:** read the ultrasonic sensor. It can block for up to 5.5 ms, so it runs less often than the control step.
 
-The loop never waits on a delay, so the yaw integration doesn't miss samples. Everything stops after 60 s.
+The main loop uses no explicit delays to avoid missing gyro samples. The run ends after 60 s.
 
-Every tuning constant is in [`src/config.h`](hovercraft/src/config.h), grouped under the same headings as this README.
+All tuning constants are defined in [`src/config.h`](hovercraft/src/config.h), grouped under the same headings as this README.
 
 ## State machine
 
 ![State machine](docs/img/fsm.svg)
 
-Code: [`src/control/fsm.cpp`](hovercraft/src/control/fsm.cpp). Each state sets the fans when it's entered, and the transitions are checked every 20 ms. Sensor conditions must hold for 40 ms (two steps), so one noisy reading can't trigger them.
+The state machine is implemented in [`src/control/fsm.cpp`](hovercraft/src/control/fsm.cpp). Fan speeds are set on state entry, and transitions are evaluated every 20 ms. Sensor conditions must persist for two consecutive steps (40 ms) to reject isolated noisy readings.
 
-## Going straight
+## Straight-line control
 
 ![IR balance](docs/img/ir-steering.svg)
 
-In Move, [`steer_update()`](hovercraft/src/control/steering.cpp) picks one of four modes each step. Each computes a "turn right" amount in servo degrees, and each adds **yaw-rate damping**: a hovercraft has almost no rotational friction, so without it every correction overshoots.
+During Move, [`steer_update()`](hovercraft/src/control/steering.cpp) selects one of four steering modes and calculates a signed servo deflection (positive to the right). All four modes use yaw-rate damping to limit overshoot due to the low rotational friction of the hovercraft.
 
 | Mode | When | Steers to |
 | --- | --- | --- |
-| IR balance | Both walls within 45 cm (stays on until one is over 55 cm) | `err = (R − L) / (R + L)` toward 0, damped on how fast `err` changes (the sideways slide) |
-| Wall follow | Only one wall close | 25 cm from that wall, while also steering back to the leg's heading so the craft slides over instead of pointing at the wall |
-| Heading hold | No wall close, or more than 20° off the leg's heading | The leg's heading, from the gyro |
-| No centering | The craft hit the outer wall at the end of the last turn | The leg's heading, plus a small push off a wall it's nearly touching |
+| IR balance | Both walls within 45 cm (exit threshold of 55 cm) | Minimize `err = (R − L) / (R + L)`, with damping based on its rate of change |
+| Wall follow | Only one nearby wall | Maintain 25 cm clearance while correcting toward the leg heading |
+| Heading hold | No nearby wall, or heading error greater than 20° | The leg's heading, from the gyro |
+| No centering | The craft hit the outer wall at the end of the last turn | Maintain the leg heading with a small correction away from nearby walls |
 
-**IR balance.** Drifting toward a wall and turning the nose toward it both change `err` the same way, so one term corrects both. The sideways damping matters because the craft keeps sliding: without it, the craft slid through the center and across the corridor.
+**IR balance.** Lateral drift toward a wall and rotation toward that wall produce similar changes in `err`, allowing both to be corrected using the same error term. Without damping on the rate of change of this error, the craft overshot the center of the corridor.
 
-**Leg heading.** Each leg's heading starts as the start yaw ± 180° per turn. Gyro drift, or a crooked start, puts that a few degrees off the real corridor. While IR balance is steady (centered, not sliding, not rotating) for 0.3 s, the leg's heading is pulled slowly toward the yaw the craft actually holds, at most 15° from the gyro estimate.
+**Leg heading.** The reference heading is initialized from the starting yaw and updated by ±180° at each turn. Gyro drift and initial misalignment can introduce an offset from the corridor heading. After 0.3 s of stable IR balance (centered, with little lateral or rotational motion), the reference is gradually adjusted toward the current yaw, within 15° of the gyro estimate.
 
-**After a turn.** The 180 often leaves the craft too far from the new leg's outer wall, with no wall within 50 cm. Wall follow then also accepts the outer wall up to 85 cm away, with the pull toward it capped at 15° so the nose doesn't swing too far.
+**After a turn.** After a U-turn, neither wall is necessarily within 50 cm. Wall follow therefore accepts outer-wall readings up to 85 cm, with the correction toward the wall limited to 15°.
 
-**Outer-wall hit.** If the craft hits the outer wall at the end of a turn, centering from there swings the nose toward the divider, and that yaw carries into the next turn. A hit is the outer IR reading 12 cm or less plus a sideways jolt of 0.3 g or more away from the wall, within 300 ms of each other. It counts from 45° before the end of the turn until 4 s into the new leg. After a hit, the craft holds the leg's heading for the rest of the leg. (The 0.3 g threshold was estimated, not measured.)
+**Outer-wall hit.** Following contact with the outer wall, centering can rotate the craft toward the divider and leave a heading error going into the next turn. Contact is detected when an outer IR reading of 12 cm or less and a lateral acceleration of at least 0.3 g away from the wall occur within 300 ms of each other. Detection is active from 45° before the end of the turn until 4 s into the next leg. If contact is detected, the craft maintains its reference heading for the remainder of the leg. The 0.3 g threshold was estimated rather than measured.
 
-## Finding the opening
+## Opening detection
 
 ![IR readings at a left opening](docs/img/opening-detection.svg)
 
-The turn starts when one side of the corridor opens up. Either of two rules detects it:
+An opening at the end of a divider wall is detected using either of the following conditions:
 
-1. **The sum jumps.** Between two walls, L + R stays about the same wherever the craft sits: moving toward one wall shortens one reading and lengthens the other. At the opening, the open side jumps. When L + R rises 15 cm above its running average (~1 s time constant), that's an opening. The turn goes toward the side that rose more above its own average, not simply the longer side, because when the craft is off center the side that opened can still read shorter.
-2. **One side is open.** One IR reads past 85 cm while the other still sees a wall.
+1. **Change in combined IR distance.** Between parallel walls, lateral movement has relatively little effect on L + R. An opening is detected when the sum exceeds its running average by 15 cm (approximately 1 s time constant). Turn direction is determined by which reading increased the most relative to its own average. Comparing absolute distances would give the wrong direction in some off-center positions.
+2. **Absolute distance.** One IR reading exceeds 85 cm while the other still detects a wall.
 
-Rule 1 exists because at the divider tip the open side still sees the top wall, about 76 cm away, which is under rule 2's 85 cm. The chart shows a real left opening from a practice run: the left IR climbs from about 25 to 55 cm, and the sum crosses the dashed threshold before the left reading levels off.
+The combined-distance check is necessary because the IR sensor can still detect the end wall approximately 76 cm away at the divider tip, below the 85 cm threshold. In the practice-run data above, the left IR reading increases from approximately 25 to 55 cm, and the sum crosses the dashed threshold before the reading levels off.
 
-Three gates keep the check from firing falsely:
+Opening detection is subject to three additional conditions:
 
-- **Both walls first.** No turn until both IRs have read a wall within 50 cm for 1.5 s on the current leg. After a 180, the craft starts past the divider tip, where one side reads open.
-- **Roughly straight.** No turn while the yaw is more than 30° off the leg's heading. Crooked, one IR looks down the corridor and reads long.
-- **Alternating.** Turns alternate left and right, so an opening on the same side as the last turn is ignored.
+- Both IR sensors must detect walls within 50 cm for 1.5 s on the current leg. This prevents another turn from being triggered immediately after passing the divider tip.
+- Heading error must be within 30°. At larger angles, a sensor can point down the corridor rather than toward a wall.
+- The detected opening must be on the opposite side from the previous turn.
 
-## The U-turn
+## U-turn
 
-![The U-turn](docs/img/u-turn.svg)
+![U-turn](docs/img/u-turn.svg)
 
-1. **Brake.** Both fans off for 0.5 s, with the servo already at full turn. The craft lands (about 0.75 s from fans off to skirt down) and friction removes the leg's forward speed. Without Brake, that speed carried the craft into the top wall about 1 s into the turn.
-2. **Advance** (end of an uphill leg only). If the craft braked short of the top wall (outer IR over 20 cm), it creeps forward with the servo centered until the outer IR reads under 20 cm (or 3 s pass), then brakes again. At most once per turn.
-3. **Rotate.** One continuous 180 to the leg's heading ± 180°, with P on the heading error plus yaw-rate damping (`steer_to_heading()`). Two separate 90° turns were tried first, but the spin stalled at 90°.
+1. **Brake.** Both fans are switched off for 0.5 s with the servo at full turn. As the skirt settles (approximately 0.75 s after fan cutoff), friction reduces forward momentum. In testing without this state, the craft hit the end wall about 1 s into the turn.
+2. **Advance** (end of an uphill leg only). If the outer IR reading exceeds 20 cm after braking, the craft advances with the servo centered until the reading falls below 20 cm or 3 s elapse, then brakes again. This state is used at most once per turn.
+3. **Rotate.** A continuous turn toward the new leg heading (±180°) using proportional heading control and yaw-rate damping (`steer_to_heading()`). An earlier implementation used two 90° turns, but rotation stalled at 90°.
 
-   **Check at 135°.** At this point the outer IR, 55° off the nose, points almost square at the new leg's outer wall, so it reads the craft's real distance from it. The turn ends here either way:
-   - outer IR over 48 cm: the craft is short of the new corridor (over the divider tip). It stops, then crosses.
-   - otherwise: it's already near the outer wall, and the front fan would push it further in. It stops now; the leftover spin and Move's heading hold finish the 180.
+   **Check at 135°.** At this angle, the outer IR sensor points nearly perpendicular to the new corridor's outer wall, giving an approximate wall clearance. Rotation ends at this point:
+   - outer IR above 48 cm: the craft has not fully entered the new corridor and proceeds to Cross after stopping.
+   - otherwise: the craft is already close to the outer wall. Residual rotation and heading control in Move complete the turn without further lateral thrust toward the wall.
 
-   If that one reading fails, Rotate falls back to cutting the fans 10° before 180° (the craft keeps spinning after the fans cut), stopping once within 15° and turning slower than 40°/s, or a 5 s timeout.
-4. **Stop.** Both fans off for 0.4 s and the servo centered, so the next leg starts from rest instead of with the turn's momentum.
+   If the reading is unavailable, Rotate uses a fallback: cut the fans 10° before the target heading and stop once heading error is within 15° and yaw rate is below 40°/s, or after a 5 s timeout.
+4. **Stop.** Both fans are switched off for 0.4 s and the servo is centered to reduce residual momentum before the next leg.
 5. **Cross** (only after a short turn). Drive 60° off the new leg toward the outer wall until the outer IR reads 45 cm or less, then turn back to the leg's heading with the full turn deflection and hand over to Move.
 
 ## Slope
 
-The floor slopes along the course, so the craft speeds up going downhill and struggles uphill. Every turn is a 180, so legs alternate uphill and downhill, and each direction has its own fan settings. Less lift means more skirt friction, which slows the craft.
+Since the course is sloped and the turns are 180°, successive legs alternate between uphill and downhill travel. Separate fan settings compensate for the slope. Reducing lift increases skirt friction and helps limit speed downhill.
 
 | | Lift | Thrust |
 | --- | --- | --- |
@@ -136,21 +153,21 @@ The floor slopes along the course, so the craft speeds up going downhill and str
 | Rotate, after an uphill leg | 75 % | 70 % |
 | Rotate, after a downhill leg | 68 % | 70 % |
 
-The run starts uphill. On the slope, IR balance holds the center with the nose angled up to about 22° into the slope, which is why the opening check allows 30° off the leg's heading.
+The first leg is uphill. IR balance can maintain the center of the corridor with a heading offset of up to approximately 22° into the slope, so the opening detection threshold allows up to 30° of heading error.
 
 ## Bars
 
-**Overhead bar.** The ultrasonic sensor faces up. Two readings in a row at or under 50 cm mean the craft is under the bar: both fans go off for 3.5 s and the servo stays where it is. Then the state machine resumes whatever state the bar interrupted. The bar can sit where the craft turns, so this works in every state, and Rotate and Cross keep their progress. It happens once per run.
+**Overhead bar.** Two consecutive readings of 50 cm or less from the upward-facing ultrasonic sensor trigger a 3.5 s stop with both fans off and the servo position unchanged. Detection is enabled in every state because the bar may be located within a turn. The previous state is resumed afterward, preserving progress through Rotate and Cross. The stop is triggered only once per run.
 
-**Floor bar.** A bar on the floor stops the craft dead on a straight. A forward deceleration of 0.4 g or more in Move sets both fans to 100 % for 2 s, so the skirt rides up and the craft pushes over it. (The 0.4 g threshold was estimated, not measured.)
+**Floor bar.** A forward deceleration of at least 0.4 g during Move is treated as contact with a floor bar. Both fans are set to 100 % for 2 s to lift the skirt and move over the obstruction. The 0.4 g threshold was estimated rather than measured.
 
 ## Sensors
 
-**IR** ([`infrared.cpp`](hovercraft/src/drivers/infrared.cpp)). Each read takes the median of 5 back-to-back ADC conversions to reject spikes, then applies an exponential moving average (α = 0.3) to the raw value, then converts voltage to cm with a power-law fit. The GP2Y0A21 is good for about 10–80 cm. Under about 10 cm its curve folds back and it reads long, so readings under 8 cm are treated as unreliable.
+**IR** ([`infrared.cpp`](hovercraft/src/drivers/infrared.cpp)). Each reading uses the median of five consecutive ADC conversions, followed by an exponential moving average (α = 0.3) and a power-law voltage-to-distance conversion. The GP2Y0A21 has an operating range of approximately 10–80 cm. Below 10 cm, the response curve reverses and can produce falsely long readings. Readings below 8 cm are treated as unreliable.
 
-**Ultrasonic** ([`ultrasonic.cpp`](hovercraft/src/drivers/ultrasonic.cpp)). The echo pulse is timed with `timer_micros()` (4 µs resolution) and times out at 60 cm, so a read never waits out the sensor's full 4 m range.
+**Ultrasonic** ([`ultrasonic.cpp`](hovercraft/src/drivers/ultrasonic.cpp)). The echo pulse is timed with `timer_micros()` (4 µs resolution) and times out at 60 cm, to avoid waiting for the full 4 m sensor range.
 
-**IMU** ([`imu.cpp`](hovercraft/src/drivers/imu.cpp)). The gyro range is ±500°/s, because the U-turn reaches about 235°/s, too close to the ±250°/s limit. The sensor's 20 Hz low-pass filter removes fan vibration before sampling. At start-up the gyro bias is averaged over 500 samples, and the yaw is the integrated gyro Z. The IMU sits 7 cm behind the center of mass, so while the craft rotates its accelerometer also reads rotation terms. These are removed before the jolt checks:
+**IMU** ([`imu.cpp`](hovercraft/src/drivers/imu.cpp)). The gyro is configured for ±500°/s since yaw rates during turns reach approximately 235°/s. A 20 Hz low-pass filter attenuates fan vibration. Gyro bias is calculated from 500 samples at startup, and yaw is obtained by integrating the Z-axis gyro readings. Since the IMU is mounted 7 cm behind the center of mass, the accelerometer readings are corrected for rotational acceleration before checking for impacts:
 
 ```text
 a_x(cm) = a_x(imu) + r·ω²
@@ -166,7 +183,7 @@ arduino-cli compile --fqbn arduino:avr:nano:cpu=atmega328 hovercraft
 arduino-cli upload  --fqbn arduino:avr:nano:cpu=atmega328 -p /dev/cu.usbserial-XXXX hovercraft
 ```
 
-At power-up, keep the craft still until the fans start: the IMU waits 2 s, then averages 500 gyro samples at 100 Hz, about 7 s in all.
+Keep the craft stationary at power-up until the fans start. Calibration consists of a 2 s settling period followed by 500 gyro samples at 100 Hz, for a total of approximately 7 s.
 
 ## Repository
 
@@ -185,11 +202,58 @@ docs/
   reports/              design reports (PDR and final)
 ```
 
-The [`debug`](../../tree/debug) branch holds the firmware exactly as it ran at the competition (also tagged [`final-comp`](../../tree/final-comp)), together with the development tools: an EEPROM run logger, USB sensor streams, a trim-test mode, and Python scripts to download logs and record streams.
+The [`debug`](../../tree/debug) branch contains the competition firmware (also tagged [`final-comp`](../../tree/final-comp)), together with the development tools: an EEPROM run logger, USB sensor streams, a trim-test mode, and Python scripts to download logs and record streams.
 
 ## Team
 
-<!-- TODO: team members and roles -->
+<table>
+  <tr>
+    <td align="center" width="160">
+      <a href="https://github.com/bryceorchard">
+        <img src="https://github.com/bryceorchard.png?size=200" width="100" alt="Bryce Orchard"/><br />
+        <sub><b>Bryce Orchard</b></sub>
+      </a><br />
+      <sub>Navigation firmware · modeling · construction</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/Amayorih">
+        <img src="https://github.com/Amayorih.png?size=200" width="100" alt="Elouan Besnier"/><br />
+        <sub><b>Elouan Besnier</b></sub>
+      </a><br />
+      <sub>Hovercraft design · modeling · construction</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/EthanDooh-gif">
+        <img src="https://github.com/EthanDooh-gif.png?size=200" width="100" alt="Ethan Ekollo Dooh"/><br />
+        <sub><b>Ethan Ekollo Dooh</b></sub>
+      </a><br />
+      <sub>MATLAB modeling · construction</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="160">
+      <a href="https://github.com/dqwed01">
+        <img src="https://github.com/dqwed01.png?size=200" width="100" alt="Minh-Tri Nguyen"/><br />
+        <sub><b>Minh-Tri Nguyen</b></sub>
+      </a><br />
+      <sub>IMU &amp; servo drivers · state machine · reports</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/bluwine">
+        <img src="https://github.com/bluwine.png?size=200" width="100" alt="Parsa Morshedlou"/><br />
+        <sub><b>Parsa Morshedlou</b></sub>
+      </a><br />
+      <sub>Sensor drivers · bar detection</sub>
+    </td>
+    <td align="center" width="160">
+      <a href="https://github.com/Radmehr0">
+        <img src="https://github.com/Radmehr0.png?size=200" width="100" alt="Radmehr Mahmoudi"/><br />
+        <sub><b>Radmehr Mahmoudi</b></sub>
+      </a><br />
+      <sub>Simulation · reports</sub>
+    </td>
+  </tr>
+</table>
 
 ## License
 
