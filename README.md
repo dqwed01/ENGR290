@@ -172,6 +172,7 @@ hovercraft/
     control/            state machine and steering
     drivers/            fans, servo, timer, ADC, IR, ultrasonic, IMU
 docs/
+  avr_reference.h       ATmega328P register docs for editor hover (VS Code forcedInclude)
   fsm/                  state machine diagram (PlantUML source and SVG)
   img/                  README figures
   reports/              design report
