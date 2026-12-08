@@ -9,6 +9,7 @@
 #include "src/global.h"
 #include "src/uart.h"
 #include "src/imu.h"
+#include "src/ultrasonic.h"
 
 static FsmState state = FSM_MOVE;
 static uint32_t state_start_ms = 0;
@@ -26,6 +27,8 @@ static bool cross_back = false;     // Cross: far enough over, turning back to t
 static bool advanced = false;       // this turn has already been through Advance
 static bool with_slope = FSM_FIRST_LEG_WITH_SLOPE;  // turn_target's leg goes downhill
 static uint32_t bar_boost_ms = 0;   // FSM_BAR_BOOST: when the lift went to max, 0 = not boosting
+static uint8_t under_bar_count = 0; // ultrasonic readings in a row at the bar
+static bool under_bar_done = false; // the run has been under the bar (once per run)
 
 static void set_thrust(uint8_t percent){
     pwm_set_duty(&OCR0B, 255, percent);  // thrust fan
@@ -54,7 +57,8 @@ static bool ending_leg_uphill(){
     return with_slope;
 }
 
-// FSM_BAR_BOOST (fsm.h): in Move, a backward jolt maxes the lift for a while
+// FSM_BAR_BOOST (fsm.h): in Move, a backward jolt maxes the lift and thrust
+// for a while
 static void bar_boost(uint32_t now_ms){
     #ifdef FSM_BAR_BOOST
     float ax_min = imu_take_ax_min_g();  // every tick, so each look is fresh
@@ -62,16 +66,30 @@ static void bar_boost(uint32_t now_ms){
         if ((uint32_t)(now_ms - bar_boost_ms) >= FSM_BAR_LIFT_MS) {
             bar_boost_ms = 0;
             set_lift(leg_lift());
+            set_thrust(leg_thrust());
         }
         return;
     }
     if (ax_min <= -FSM_BAR_JOLT_G) {
         bar_boost_ms = now_ms ? now_ms : 1;
         set_lift(FSM_BAR_LIFT_PERCENT);
+        set_thrust(FSM_BAR_THRUST_PERCENT);
     }
     #else
     (void)now_ms;
     #endif
+}
+
+// Under bar (fsm.h): true once FSM_UNDER_BAR_READINGS new readings in a row
+// are at or under US_BAR_HEIGHT. US_NO_READING is no news: keep the count
+static bool under_bar_seen(float us_cm){
+    if (under_bar_done || us_cm == US_NO_READING) return false;
+    if (us_cm > US_BAR_HEIGHT) {
+        under_bar_count = 0;
+        return false;
+    }
+    if (under_bar_count < 255) under_bar_count++;
+    return under_bar_count >= FSM_UNDER_BAR_READINGS;
 }
 
 static bool ir_valid(float cm){
@@ -146,6 +164,7 @@ static void enter(FsmState next, uint32_t now_ms){
     state_start_ms = now_ms;
     cond_since_ms = 0;
     bar_boost_ms = 0;  // a boost only lasts while in Move
+    under_bar_count = 0;  // readings in a row only count within one Move
 
     switch (next) {
     case FSM_MOVE:
@@ -190,6 +209,13 @@ static void enter(FsmState next, uint32_t now_ms){
         set_thrust(0);
         servo_set_angle(STEER_TRIM_DEG);
         break;
+    case FSM_UNDER_BAR:
+        // Land under the bar: both fans off, servo centered
+        under_bar_done = true;
+        set_lift(0);
+        set_thrust(0);
+        servo_set_angle(STEER_TRIM_DEG);
+        break;
     case FSM_ADVANCE:
         // Straight ahead: servo centered, no steering. steer_update() here
         // saw the outer wall over 25 cm and pulled the nose toward it, away
@@ -222,10 +248,11 @@ void fsm_init(float yaw_deg, uint32_t now_ms){
     turn_target = yaw_deg;  // enter(FSM_MOVE) holds this
     turn_dir = 0;           // no turn yet: no outer wall side
     with_slope = FSM_FIRST_LEG_WITH_SLOPE;
+    under_bar_done = false;
     enter(FSM_MOVE, now_ms);
 }
 
-FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms){
+FsmState fsm_update(float ir_left_cm, float ir_right_cm, float us_cm, float yaw_deg, uint32_t now_ms){
     // Outer-wall hit while the turn ends (STEER_OUTER_HIT, steering.h): late
     // in Rotate, then all of Stop and Cross. Move watches in steer_update()
     if (state == FSM_TURN || state == FSM_STOP || state == FSM_CROSS) {
@@ -238,6 +265,11 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
     case FSM_MOVE: {
         steer_update(ir_left_cm, ir_right_cm, yaw_deg, now_ms);
         bar_boost(now_ms);  // a sudden stop: bar on the floor
+        if (under_bar_seen(us_cm)) {
+            // The bar overhead: land under it, then carry on down this leg
+            enter(FSM_UNDER_BAR, now_ms);
+            break;
+        }
         track_ir_sum(ir_left_cm, ir_right_cm);  // learns from the start of the leg
 
         // Only look for an opening once this leg's corridor has been in view
@@ -288,6 +320,13 @@ FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t
             #endif
                 enter(FSM_TURN, now_ms);
         }
+        break;
+
+    case FSM_UNDER_BAR:
+        // Back to Move on the same leg: enter(FSM_MOVE) brings back the
+        // leg's fans and restarts the turn check's wait for the walls
+        if (timed_out(now_ms, FSM_UNDER_BAR_MS))
+            enter(FSM_MOVE, now_ms);
         break;
 
     case FSM_ADVANCE: {

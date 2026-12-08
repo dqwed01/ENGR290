@@ -2,7 +2,7 @@
 ' Move and Turn are composite states. Turn's substates are FSM_BRAKE,
 ' FSM_ADVANCE, FSM_TURN, FSM_STOP and FSM_CROSS in the code. The turn has a timeout so a missed reading can't
 ' leave the craft spinning in place.
-' The bar check (lift fan off) is planned but not implemented yet.
+' Under bar: the ultrasonic sees the bar while going straight (once per run).
 
 @startuml fsm
 
@@ -29,13 +29,13 @@ skinparam state {
 
 state Move #E3F2FD {
   state BarCheck <<choice>>
-  state "Lift fan off\n//(not implemented)//" as LiftOff #EEEEEE
+  state "Under bar" as M_Bar : lift + thrust off, servo centered\nland under the bar
   state "Go straight" as M_Steer : steer_update(): IR balance (both walls close),\nwall follow (one wall), or heading hold\nthrust FSM_MOVE_THRUST_PERCENT
   state TurnCheck <<choice>>
 
   [*] -down-> BarCheck : bar?
-  BarCheck -left-> LiftOff : yes
-  LiftOff -down-> BarCheck
+  BarCheck -left-> M_Bar : US ≤ 35 cm,\n2 readings in a row\n(once per run)
+  M_Bar -down-> BarCheck : after FSM_UNDER_BAR_MS\n(2 s)
   BarCheck -down-> M_Steer : no
   M_Steer -down-> TurnCheck : turn cond?
   TurnCheck -right-> M_Steer : no

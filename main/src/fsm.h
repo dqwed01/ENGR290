@@ -5,16 +5,19 @@
 
 /*
  * Hovercraft FSM, drawn in docs/fsm/fsm.plantuml. The FSM sets both fans.
- * The bar check (lift fan off) isn't implemented yet.
  *
  *   Move -> Brake -> Rotate -> Stop -> Move
+ *   Move -> Under bar -> Move                       (ultrasonic sees the bar, once)
  *           Brake -> Advance -> Brake               (short of the top, uphill, once)
  *                              Stop -> Cross -> Move  (turn ended short)
  *
  * Move:   go straight with steer_update(). Leaves when one side opens up
  *         (the turn condition below); the open side is the turn direction.
- *         A sudden stop (a bar on the floor) maxes the lift for 2 s
- *         (FSM_BAR_BOOST).
+ *         A sudden stop (a bar on the floor) maxes the lift and thrust for
+ *         2 s (FSM_BAR_BOOST).
+ * Under bar: the ultrasonic reads the bar (US_BAR_HEIGHT): both fans off,
+ *         servo centered, so the craft lands under it for FSM_UNDER_BAR_MS,
+ *         then Move again with the leg's fans. Once per run, Move only.
  * Brake:  both fans off, servo already at full turn, so the craft lands and
  *         friction kills the leg's speed. Without it (run11) that speed
  *         carried the craft into the top wall halfway through the turn.
@@ -108,8 +111,9 @@
 // ---- Floor bar (Move) ---------------------------------------------------------
 // A bar on the floor stops the craft dead on a straight. When the forward
 // accelerometer jolts backward by FSM_BAR_JOLT_G or more in Move, the lift
-// goes to FSM_BAR_LIFT_PERCENT for FSM_BAR_LIFT_MS so the skirt rides up
-// over the bar, then back to the leg's lift. Steering and thrust carry on.
+// goes to FSM_BAR_LIFT_PERCENT and the thrust to FSM_BAR_THRUST_PERCENT for
+// FSM_BAR_LIFT_MS so the skirt rides up and the craft pushes over the bar,
+// then both go back to the leg's own. Steering carries on.
 // Leaving Move (a turn) ends it. Comment out to turn it off.
 #define FSM_BAR_BOOST
 
@@ -119,7 +123,18 @@
 // raise it.
 #define FSM_BAR_JOLT_G        0.40f
 #define FSM_BAR_LIFT_PERCENT  100
-#define FSM_BAR_LIFT_MS       2000UL
+#define FSM_BAR_THRUST_PERCENT 100
+#define FSM_BAR_LIFT_MS       2000UL   // how long both stay up
+
+// ---- Under the bar (ultrasonic, Move -> Under bar -> Move) --------------------
+// In Move, FSM_UNDER_BAR_READINGS new ultrasonic readings in a row at or
+// under US_BAR_HEIGHT (ultrasonic.h) mean the bar: both fans off, servo
+// centered, for FSM_UNDER_BAR_MS, then back to Move with the leg's own fans.
+// A failed read (US_NO_READING) neither counts nor breaks the run of
+// readings; anything over US_BAR_HEIGHT (including US_OUT_OF_RANGE) does.
+// Once per run. Only in Move, so walls seen mid-turn can't trigger it.
+#define FSM_UNDER_BAR_MS        2000UL   // Minh-Tri's value
+#define FSM_UNDER_BAR_READINGS  2        // ~60 ms apart: one bad echo can't stop the craft
 
 // ---- Turn condition (Move -> Brake) ------------------------------------------
 // An opening is one of:
@@ -286,7 +301,8 @@ enum FsmState {
     FSM_TURN,
     FSM_STOP,
     FSM_CROSS,
-    FSM_ADVANCE
+    FSM_ADVANCE,
+    FSM_UNDER_BAR
 };
 
 // Start in Move holding yaw_deg. Sets both fans. Call after
@@ -294,9 +310,11 @@ enum FsmState {
 void fsm_init(float yaw_deg, uint32_t now_ms);
 
 // Call at a fixed period (SERVO_UPDATE_MS) with fresh IR readings from
-// ifr_read() and the integrated yaw from imu_read(). Drives the servo and
-// thrust fan. Returns the current state.
-FsmState fsm_update(float ir_left_cm, float ir_right_cm, float yaw_deg, uint32_t now_ms);
+// ifr_read() and the integrated yaw from imu_read(). us_cm: a new
+// ultrasonic reading from us_read() this tick, or US_NO_READING when there
+// isn't one (it's read less often than the FSM runs). Drives the servo and
+// both fans. Returns the current state.
+FsmState fsm_update(float ir_left_cm, float ir_right_cm, float us_cm, float yaw_deg, uint32_t now_ms);
 
 #endif
  

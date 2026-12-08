@@ -45,6 +45,7 @@
 // ---- Tunable behaviour -----------------------------------------------------
 #ifdef COURSE_TEST
 #define SERVO_UPDATE_MS       20UL     // steering period
+#define US_READ_MS            60UL     // ultrasonic, for the bar: the sensor's ~60 ms cycle
 #define START_DELAY_MS        1000UL   // after calibration, before the fans spin up
 #define RUN_TIME_MS           60000UL  // fans off and servo centered after this
 #define TRIM_TEST_THRUST_PERCENT FSM_MOVE_THRUST_PERCENT  // TRIM_TEST: same as the
@@ -62,13 +63,13 @@ int main(){
 
     LogSample sample = {0, 0, 0, 0, -1, -1, -1, 0};
     float roll = 0, pitch = 0, dt = 0;
-    // uint8_t bar_detected = false;  // bar handling off: see docs/notes.md
     servo_set_angle(STEER_TRIM_DEG);
 
     #ifdef COURSE_TEST
     RunPhase phase = WAITING;
     uint32_t phase_start_ms = timer_millis();
     uint32_t last_servo_ms = 0;
+    uint32_t last_us_ms = 0;
     #else
     uint32_t last_distance_ms = timer_millis() - DISTANCE_READ_MS;
     logger_start(timer_millis());  // no fans in sensor mode: record from boot
@@ -81,20 +82,6 @@ int main(){
         // Called once per loop only: a second call would miss samples and
         // split the yaw integration
         imu_read(&sample.yaw_deg, &roll, &pitch, &sample.ax_g, &sample.ay_g, &sample.az_g, &dt);
-        // Bar handling off: it blocked the loop for 2 s and ran in sensor
-        // mode too. See docs/notes.md for the planned fix
-        // sample.us_cm = us_read();
-        // if(sample.us_cm <= US_BAR_HEIGHT && sample.us_cm != -1 && !bar_detected){
-        //     bar_detected = true;
-        //     pwm_set_duty(&OCR0A, 255, 0);
-        //     pwm_set_duty(&OCR0B, 255, 0);
-        //     _delay_ms(2000);
-        //     pwm_set_duty(&OCR0A, 255, FSM_REGULAR_LIFT_PERCENT);
-        //     pwm_set_duty(&OCR0B, 255, FSM_MOVE_THRUST_PERCENT);
-        // }
-        // else if(us_bar_reading_cm > US_BAR_HEIGHT && bar_detected){
-        //     bar_detected = false;
-        // }
         #ifdef COURSE_TEST
         switch (phase) {
         case WAITING:
@@ -121,7 +108,15 @@ int main(){
                 sample.ir1_cm = ifr_read(STEER_IR_LEFT_PIN);
                 sample.ir2_cm = ifr_read(STEER_IR_RIGHT_PIN);
                 #ifndef TRIM_TEST
-                fsm_update(sample.ir1_cm, sample.ir2_cm, sample.yaw_deg, now);
+                // Ultrasonic at most every US_READ_MS (us_read() can block
+                // ~5 ms); the FSM gets US_NO_READING on the ticks between
+                float us_cm = US_NO_READING;
+                if ((uint32_t)(now - last_us_ms) >= US_READ_MS) {
+                    last_us_ms = now;
+                    us_cm = us_read();
+                    sample.us_cm = us_cm;
+                }
+                fsm_update(sample.ir1_cm, sample.ir2_cm, us_cm, sample.yaw_deg, now);
                 #endif
             }
             if ((uint32_t)(now - phase_start_ms) >= RUN_TIME_MS) {
