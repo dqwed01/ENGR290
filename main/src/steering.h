@@ -165,9 +165,10 @@
 // instead of STEER_MAX_DEG. Scaling everything together keeps the balance
 // between the terms (where the craft settles, e.g. the nose angle in the
 // far-wall follow) and only makes it react harder and faster.
-// Not used on the first leg. 1.0 = off.
+// Not used on the first leg. Off: gain 1.0 and STEER_POST_TURN_MAX_DEG =
+// STEER_MAX_DEG (the gain alone still raises the servo cap).
 // Still drifts after a turn: raise the gain. Weaves / overcorrects: lower it.
-#define STEER_POST_TURN_GAIN     1.5f
+#define STEER_POST_TURN_GAIN     1.0f   // off (Minh-Tri had 1.5): untested, weave risk
 
 // How long the stronger steering lasts after a 180 (from the start of the
 // new leg, i.e. once Stop or Cross hands over to Move). 0 = the whole leg.
@@ -175,7 +176,7 @@
 
 // Max servo deflection while the stronger steering is on (STEER_MAX_DEG is
 // 45). Keep it under ~60 or most of the thrust goes sideways.
-#define STEER_POST_TURN_MAX_DEG  55.0f
+#define STEER_POST_TURN_MAX_DEG  STEER_MAX_DEG   // off (Minh-Tri had 55)
 
 // ---- Turning (steer_to_heading) ---------------------------------------------
 // Servo deg per deg of heading error.
@@ -186,7 +187,7 @@
 // the turn side by ~2cos(angle) and back down the course by ~2sin(angle)
 // (in units of the fan's push): 60 deg -> 1.00 / 1.73, 75 -> 0.52 / 1.93.
 // run8 at 60: slid too far over and the tail hit the outer top corner.
-#define STEER_TURN_MAX_DEG   60.0f
+#define STEER_TURN_MAX_DEG   52.0f
 
 // Max deflection while the turn still has to go left. At the same
 // deflection the craft pivots much harder to the left, with less forward
@@ -195,7 +196,7 @@
 // ones. 55 -> servo -58. Braking (the servo reversed) and right turns keep
 // STEER_TURN_MAX_DEG.
 // Still too sharp / hits the tip: lower. Swings too wide into the top wall: raise.
-#define STEER_TURN_LEFT_MAX_DEG 55.0f
+#define STEER_TURN_LEFT_MAX_DEG 80.0f
 
 // Servo deg per deg/s of yaw rate (damping), in turns. The servo starts
 // reversing (braking) when the rate exceeds KP_TURN / KD_TURN x the angle
